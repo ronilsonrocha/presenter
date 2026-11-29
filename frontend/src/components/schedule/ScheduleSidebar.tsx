@@ -48,8 +48,8 @@ function formatDateBr(isoDate: string): string {
 
 /**
  * Painel lateral esquerdo ("Roteiro").
- * Permite criar, selecionar, editar (nome e data opcional) e excluir roteiros,
- * além de organizar e executar os itens adicionados pelas abas do sistema.
+ * Mantém todos os roteiros criados visíveis na lista superior (com editar/excluir ao selecionar)
+ * e exibe logo abaixo as atividades/itens do roteiro clicado.
  */
 export function ScheduleSidebar({
   schedules,
@@ -88,63 +88,89 @@ export function ScheduleSidebar({
           </Button>
         </div>
 
-        {/* Seletor de roteiro ativo + Editar / Excluir */}
-        <div className="px-2.5 py-2 border-b border-(--border-subtle) space-y-1.5 shrink-0">
+        {/* Lista visível dos roteiros criados */}
+        <div className="border-b border-(--border-subtle) max-h-40 overflow-y-auto custom-scrollbar p-1.5 space-y-1 shrink-0">
           {schedules.length > 0 ? (
-            <>
-              <div className="flex items-center gap-1">
-                <select
-                  value={activeSchedule?.id ?? ''}
-                  onChange={(event) => onSelectSchedule(event.target.value)}
-                  aria-label="Selecionar roteiro"
-                  className="min-w-0 flex-1 bg-(--bg-input) border border-(--border-subtle) rounded-md px-2 py-1 text-xs font-medium text-(--text-primary) focus:outline-none focus:border-(--accent-primary) cursor-pointer"
-                >
-                  {schedules.map((schedule) => (
-                    <option key={schedule.id} value={schedule.id} className="bg-(--bg-panel)">
-                      {schedule.name}
-                    </option>
-                  ))}
-                </select>
+            <ul className="space-y-1" role="listbox" aria-label="Roteiros criados">
+              {schedules.map((schedule) => {
+                const isSelected = schedule.id === activeSchedule?.id;
 
-                <IconButton
-                  label="Editar roteiro"
-                  disabled={!activeSchedule}
-                  onClick={() => setFormState({ open: true, mode: 'edit' })}
-                  className="h-7 w-7"
-                >
-                  <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                </IconButton>
+                return (
+                  <li key={schedule.id} role="option" aria-selected={isSelected}>
+                    <div
+                      className={`rounded-lg border px-2 py-1.5 flex items-center justify-between gap-1.5 transition-colors duration-150 ${
+                        isSelected
+                          ? 'bg-(--bg-selected) border-(--accent-primary)'
+                          : 'bg-(--bg-control-subtle) border-(--border-subtle) hover:bg-(--bg-control)'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onSelectSchedule(schedule.id)}
+                        className="flex-1 min-w-0 text-left cursor-pointer"
+                      >
+                        <p
+                          className={`text-xs font-semibold truncate ${
+                            isSelected ? 'text-(--accent-primary-text)' : 'text-(--text-primary)'
+                          }`}
+                        >
+                          {schedule.name}
+                        </p>
+                        <div className="flex items-center gap-2 text-[10px] text-(--text-muted) mt-0.5">
+                          {schedule.date ? (
+                            <span className="inline-flex items-center gap-1">
+                              <Calendar className="w-2.5 h-2.5" aria-hidden="true" />
+                              <span>{formatDateBr(schedule.date)}</span>
+                            </span>
+                          ) : null}
+                          <span>
+                            {schedule.items.length}{' '}
+                            {schedule.items.length === 1 ? 'item' : 'itens'}
+                          </span>
+                        </div>
+                      </button>
 
-                <IconButton
-                  variant="danger"
-                  label="Excluir roteiro"
-                  disabled={!activeSchedule}
-                  onClick={() => {
-                    if (activeSchedule) {
-                      onDeleteSchedule(activeSchedule.id);
-                    }
-                  }}
-                  className="h-7 w-7"
-                >
-                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                </IconButton>
-              </div>
+                      {isSelected ? (
+                        <div className="flex items-center shrink-0">
+                          <IconButton
+                            label={`Editar roteiro ${schedule.name}`}
+                            onClick={() => setFormState({ open: true, mode: 'edit' })}
+                            className="h-6 w-6"
+                          >
+                            <Pencil className="w-3 h-3" aria-hidden="true" />
+                          </IconButton>
 
-              {activeSchedule?.date ? (
-                <div className="flex items-center gap-1.5 text-[11px] text-(--text-muted) px-0.5">
-                  <Calendar className="w-3 h-3 shrink-0" aria-hidden="true" />
-                  <span>{formatDateBr(activeSchedule.date)}</span>
-                </div>
-              ) : null}
-            </>
+                          <IconButton
+                            variant="danger"
+                            label={`Excluir roteiro ${schedule.name}`}
+                            onClick={() => onDeleteSchedule(schedule.id)}
+                            className="h-6 w-6"
+                          >
+                            <Trash2 className="w-3 h-3" aria-hidden="true" />
+                          </IconButton>
+                        </div>
+                      ) : null}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           ) : (
-            <p className="text-[11px] text-(--text-muted) text-center py-0.5">
+            <p className="text-[11px] text-(--text-muted) text-center py-2">
               Nenhum roteiro criado. Clique em <strong>Novo</strong>.
             </p>
           )}
         </div>
 
-        {/* Lista ordenada do roteiro ativo */}
+        {/* Atividades dentro do roteiro selecionado */}
+        {activeSchedule ? (
+          <div className="px-3 py-1.5 border-b border-(--border-subtle) bg-(--bg-panel-alt) flex items-center justify-between gap-2 shrink-0">
+            <span className="text-[10px] font-semibold tracking-wider uppercase text-(--text-muted) truncate">
+              Em: {activeSchedule.name}
+            </span>
+          </div>
+        ) : null}
+
         <div className="flex-1 min-h-0 flex flex-col">
           {items.length > 0 ? (
             <ol
@@ -224,7 +250,7 @@ export function ScheduleSidebar({
             <div className="flex-1 flex items-center justify-center p-5 text-center">
               <p className="text-xs leading-relaxed text-(--text-muted)">
                 {activeSchedule
-                  ? 'Este roteiro está vazio. Use o botão + Roteiro nas abas para adicionar itens.'
+                  ? 'Este roteiro está vazio. Use o botão de adicionar ao roteiro nas abas.'
                   : 'Crie um roteiro em + Novo para organizar sua programação.'}
               </p>
             </div>

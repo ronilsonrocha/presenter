@@ -25,6 +25,8 @@ function formatVideoTime(totalSeconds: number): string {
 
 interface VideoBrowserProps {
   videos: readonly VideoItem[];
+  selectedVideoId?: string | null;
+  onSelectVideoId?: (id: string | null) => void;
   onVideosChange: (updater: (prev: readonly VideoItem[]) => readonly VideoItem[]) => void;
   onProjectVideo: (video: VideoItem) => void;
   onAddToSchedule: (video: VideoItem) => void;
@@ -38,13 +40,20 @@ interface VideoBrowserProps {
  */
 export function VideoBrowser({
   videos,
+  selectedVideoId: controlledSelectedId,
+  onSelectVideoId,
   onVideosChange,
   onProjectVideo,
   onAddToSchedule,
   onVideoRemoved,
 }: VideoBrowserProps) {
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedVideoId, setSelectedVideoId] = useState<string | null>(videos[0]?.id ?? null);
+  const [uncontrolledSelectedId, setUncontrolledSelectedId] = useState<string | null>(
+    videos[0]?.id ?? null,
+  );
+  const selectedVideoId =
+    controlledSelectedId !== undefined ? controlledSelectedId : uncontrolledSelectedId;
+  const setSelectedVideoId = onSelectVideoId ?? setUncontrolledSelectedId;
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTimeSeconds, setCurrentTimeSeconds] = useState(0);
 

@@ -10,6 +10,10 @@ const ALL_FOLDERS = 'Todas as Imagens';
 
 interface ImageBrowserProps {
   images: readonly ImageItem[];
+  selectedImageId?: string | null;
+  selectedFolder?: string;
+  onSelectImageId?: (id: string | null) => void;
+  onSelectFolder?: (folder: string) => void;
   onImagesChange: (updater: (prev: readonly ImageItem[]) => readonly ImageItem[]) => void;
   onProjectImage: (image: ImageItem) => void;
   onAddToSchedule: (image: ImageItem) => void;
@@ -23,13 +27,19 @@ interface ImageBrowserProps {
  */
 export function ImageBrowser({
   images,
+  selectedImageId,
+  selectedFolder: controlledFolder,
+  onSelectImageId,
+  onSelectFolder,
   onImagesChange,
   onProjectImage,
   onAddToSchedule,
   onImageRemoved,
 }: ImageBrowserProps) {
   const [customFolders, setCustomFolders] = useState<readonly string[]>(INITIAL_IMAGE_FOLDERS);
-  const [selectedFolder, setSelectedFolder] = useState<string>(ALL_FOLDERS);
+  const [uncontrolledFolder, setUncontrolledFolder] = useState<string>(ALL_FOLDERS);
+  const selectedFolder = controlledFolder ?? uncontrolledFolder;
+  const setSelectedFolder = onSelectFolder ?? setUncontrolledFolder;
   const [isCreatingFolder, setIsCreatingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
 
@@ -117,6 +127,8 @@ export function ImageBrowser({
       badgeText="IMG"
       items={images}
       onItemsChange={onImagesChange}
+      selectedId={selectedImageId}
+      onSelectId={onSelectImageId}
       initialItems={images}
       filterItem={(item) =>
         selectedFolder === ALL_FOLDERS || item.folder === selectedFolder

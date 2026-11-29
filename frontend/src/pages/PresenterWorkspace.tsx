@@ -76,9 +76,15 @@ export function PresenterWorkspace() {
     useState<ProjectionBackground>(DEFAULT_BIBLE_BACKGROUND);
 
   const [images, setImages] = useState<readonly ImageItem[]>(INITIAL_IMAGES);
+  const [selectedImageId, setSelectedImageId] = useState<string | null>(INITIAL_IMAGES[0]?.id ?? null);
+  const [selectedImageFolder, setSelectedImageFolder] = useState<string>('Todas as Imagens');
   const [presentations, setPresentations] =
     useState<readonly PresentationItem[]>(INITIAL_PRESENTATIONS);
+  const [selectedPresentationId, setSelectedPresentationId] = useState<string | null>(
+    INITIAL_PRESENTATIONS[0]?.id ?? null,
+  );
   const [videos, setVideos] = useState<readonly VideoItem[]>(INITIAL_VIDEOS);
+  const [selectedVideoId, setSelectedVideoId] = useState<string | null>(INITIAL_VIDEOS[0]?.id ?? null);
   const [tracks, setTracks] = useState<readonly MusicTrackItem[]>(INITIAL_TRACKS);
 
   const [schedules, setSchedules] = useState<readonly SchedulePlan[]>([INITIAL_SCHEDULE]);
@@ -286,6 +292,9 @@ export function PresenterWorkspace() {
       case 'image': {
         const target = images.find((img) => img.id === scheduleItem.targetId);
         if (target) {
+          setSelectedImageFolder('Todas as Imagens');
+          setSelectedImageId(target.id);
+          setActiveTab('imagens');
           handleProjectContent({ kind: 'image', item: target });
         }
         break;
@@ -293,6 +302,8 @@ export function PresenterWorkspace() {
       case 'presentation': {
         const target = presentations.find((pdf) => pdf.id === scheduleItem.targetId);
         if (target) {
+          setSelectedPresentationId(target.id);
+          setActiveTab('apresentacao');
           handleProjectContent({ kind: 'presentation', item: target });
         }
         break;
@@ -300,6 +311,8 @@ export function PresenterWorkspace() {
       case 'video': {
         const target = videos.find((video) => video.id === scheduleItem.targetId);
         if (target) {
+          setSelectedVideoId(target.id);
+          setActiveTab('videos');
           handleProjectContent({ kind: 'video', item: target });
         }
         break;
@@ -307,6 +320,7 @@ export function PresenterWorkspace() {
       case 'music': {
         const target = tracks.find((track) => track.id === scheduleItem.targetId);
         if (target) {
+          setActiveTab('musicas');
           handleSelectTrack(target);
         }
         break;
@@ -458,6 +472,10 @@ export function PresenterWorkspace() {
           {activeTab === 'imagens' && (
             <ImageBrowser
               images={images}
+              selectedImageId={selectedImageId}
+              selectedFolder={selectedImageFolder}
+              onSelectImageId={setSelectedImageId}
+              onSelectFolder={setSelectedImageFolder}
               onImagesChange={setImages}
               onProjectImage={(item) => handleProjectContent({ kind: 'image', item })}
               onAddToSchedule={(item) =>
@@ -474,6 +492,8 @@ export function PresenterWorkspace() {
           {activeTab === 'apresentacao' && (
             <PresentationBrowser
               presentations={presentations}
+              selectedPresentationId={selectedPresentationId}
+              onSelectPresentationId={setSelectedPresentationId}
               onPresentationsChange={setPresentations}
               onProjectPresentation={(item) =>
                 handleProjectContent({ kind: 'presentation', item })
@@ -494,6 +514,8 @@ export function PresenterWorkspace() {
           {activeTab === 'videos' && (
             <VideoBrowser
               videos={videos}
+              selectedVideoId={selectedVideoId}
+              onSelectVideoId={setSelectedVideoId}
               onVideosChange={setVideos}
               onProjectVideo={(item) => handleProjectContent({ kind: 'video', item })}
               onAddToSchedule={(item) =>

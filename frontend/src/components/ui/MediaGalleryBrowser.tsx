@@ -34,6 +34,8 @@ interface MediaGalleryBrowserProps<T extends BaseMediaItem> {
   badgeText: string;
   items?: readonly T[];
   onItemsChange?: (updater: (prev: readonly T[]) => readonly T[]) => void;
+  selectedId?: string | null;
+  onSelectId?: (id: string | null) => void;
   initialItems: readonly T[];
   filterItem?: (item: T) => boolean;
   leftSidebar?: ReactNode;
@@ -70,6 +72,8 @@ export function MediaGalleryBrowser<T extends BaseMediaItem>({
   badgeText,
   items: controlledItems,
   onItemsChange,
+  selectedId: controlledSelectedId,
+  onSelectId,
   initialItems,
   filterItem,
   leftSidebar,
@@ -86,7 +90,11 @@ export function MediaGalleryBrowser<T extends BaseMediaItem>({
   const updateItems = onItemsChange ?? setUncontrolledItems;
 
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(initialItems[0]?.id ?? null);
+  const [uncontrolledSelectedId, setUncontrolledSelectedId] = useState<string | null>(
+    initialItems[0]?.id ?? null,
+  );
+  const selectedId = controlledSelectedId !== undefined ? controlledSelectedId : uncontrolledSelectedId;
+  const setSelectedId = onSelectId ?? setUncontrolledSelectedId;
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);

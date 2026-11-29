@@ -4,6 +4,8 @@ import { MediaGalleryBrowser } from '../ui/MediaGalleryBrowser';
 
 interface PresentationBrowserProps {
   presentations: readonly PresentationItem[];
+  selectedPresentationId?: string | null;
+  onSelectPresentationId?: (id: string | null) => void;
   onPresentationsChange: (
     updater: (prev: readonly PresentationItem[]) => readonly PresentationItem[],
   ) => void;
@@ -18,6 +20,8 @@ interface PresentationBrowserProps {
  */
 export function PresentationBrowser({
   presentations,
+  selectedPresentationId,
+  onSelectPresentationId,
   onPresentationsChange,
   onProjectPresentation,
   onAddToSchedule,
@@ -39,6 +43,8 @@ export function PresentationBrowser({
       badgeText="PDF"
       items={presentations}
       onItemsChange={onPresentationsChange}
+      selectedId={selectedPresentationId}
+      onSelectId={onSelectPresentationId}
       initialItems={presentations}
       createItemFromFile={(file, index) => ({
         id: `${Date.now()}-${index}-${file.name}`,
