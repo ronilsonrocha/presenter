@@ -1,10 +1,21 @@
 <!doctype html>
-<html lang="en">
+<html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>frontend</title>
+    <!-- Suporta ambos os temas; script inline restaura a preferência salva antes do primeiro paint (evita FOUC) -->
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        var savedScheme = localStorage.getItem('color-scheme');
+        document
+          .querySelector('meta[name="color-scheme"]')
+          .setAttribute('content', savedScheme || 'dark');
+      } catch (e) {
+        // Ignora erro caso armazenamento local esteja bloqueado no navegador
+      }
+    </script>
+    <title>Church Presenter</title>
   </head>
   <body>
     <div id="root"></div>

@@ -1,7 +1,8 @@
+import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-// https://vite.dev/config/
+// Configuração do Vite com plugin oficial do Tailwind CSS v4 e React.
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
 })

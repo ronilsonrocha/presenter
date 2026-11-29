@@ -1,111 +1,216 @@
+@import "tailwindcss";
+
+/*
+ * Mantém color-scheme: light dark como base no :root e reflete o override da tag <meta>
+ * para que light-dark() e UI nativa (scrollbars, inputs) sigam a escolha do usuário.
+ */
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
-
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
-
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
   color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
 
-  @media (max-width: 1024px) {
-    font-size: 16px;
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  /* Tokens do tema claro (com fallback em @media prefers-color-scheme: dark) */
+  --bg-app: #f1f3f6;
+  --bg-menubar: #ffffff;
+  --bg-panel: #ffffff;
+  --bg-panel-alt: #f8f9fb;
+  --bg-input: #eaedf2;
+  --bg-control: #eaedf2;
+  --bg-control-hover: #dfe4ec;
+  --bg-control-subtle: #f3f5f8;
+  --bg-pill: #eaedf2;
+  --bg-selected: #dfe4ec;
+  --bg-verse-selected: #e1e5ec;
+  --border-subtle: #dfe3ea;
+  --border-strong: #cbd3df;
+  --border-selected: #c2cbd8;
+  --text-primary: #1e2530;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --text-faint: #8591a2;
+  --accent-primary: #45586e;
+  --accent-primary-border: #37485b;
+  --accent-primary-text: #1e293b;
+  --accent-primary-contrast: #ffffff;
+  --accent-verse-text: #1e2530;
+  --scrollbar-thumb: #c2cbd6;
+  --scrollbar-track: #f1f3f6;
+
+  @media (prefers-color-scheme: dark) {
+    --bg-app: #0d1017;
+    --bg-menubar: #151822;
+    --bg-panel: #161923;
+    --bg-panel-alt: #141720;
+    --bg-input: #0f1119;
+    --bg-control: #1c202c;
+    --bg-control-hover: #272c3d;
+    --bg-control-subtle: #1b1f2b;
+    --bg-pill: #222634;
+    --bg-selected: #3d311c;
+    --bg-verse-selected: #3a301e;
+    --border-subtle: #232836;
+    --border-strong: #2d3345;
+    --border-selected: rgba(124, 97, 43, 0.6);
+    --text-primary: #f1f5f9;
+    --text-secondary: #cbd5e1;
+    --text-muted: #94a3b8;
+    --text-faint: #64748b;
+    --accent-primary: #d9a438;
+    --accent-primary-border: #e5b54f;
+    --accent-primary-text: #f3c259;
+    --accent-primary-contrast: #11131c;
+    --accent-verse-text: #f5d07a;
+    --scrollbar-thumb: #3c4358;
+    --scrollbar-track: #141720;
+  }
+
+  @supports (color: light-dark(white, black)) {
+    --bg-app: light-dark(#f1f3f6, #0d1017);
+    --bg-menubar: light-dark(#ffffff, #151822);
+    --bg-panel: light-dark(#ffffff, #161923);
+    --bg-panel-alt: light-dark(#f8f9fb, #141720);
+    --bg-input: light-dark(#eaedf2, #0f1119);
+    --bg-control: light-dark(#eaedf2, #1c202c);
+    --bg-control-hover: light-dark(#dfe4ec, #272c3d);
+    --bg-control-subtle: light-dark(#f3f5f8, #1b1f2b);
+    --bg-pill: light-dark(#eaedf2, #222634);
+    --bg-selected: light-dark(#dfe4ec, #3d311c);
+    --bg-verse-selected: light-dark(#e1e5ec, #3a301e);
+    --border-subtle: light-dark(#dfe3ea, #232836);
+    --border-strong: light-dark(#cbd3df, #2d3345);
+    --border-selected: light-dark(#c2cbd8, rgba(124, 97, 43, 0.6));
+    --text-primary: light-dark(#1e2530, #f1f5f9);
+    --text-secondary: light-dark(#475569, #cbd5e1);
+    --text-muted: light-dark(#64748b, #94a3b8);
+    --text-faint: light-dark(#8591a2, #64748b);
+    --accent-primary: light-dark(#45586e, #d9a438);
+    --accent-primary-border: light-dark(#37485b, #e5b54f);
+    --accent-primary-text: light-dark(#1e293b, #f3c259);
+    --accent-primary-contrast: light-dark(#ffffff, #11131c);
+    --accent-verse-text: light-dark(#1e2530, #f5d07a);
+    --scrollbar-thumb: light-dark(#c2cbd6, #3c4358);
+    --scrollbar-track: light-dark(#f1f3f6, #141720);
   }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
-}
-
+html,
+body,
 #root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-}
-
-body {
+  height: 100%;
   margin: 0;
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
+/* Scrollbar padrão nativo com fallback @supports not (scrollbar-color: auto) */
+.custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
+@supports not (scrollbar-color: auto) {
+  .custom-scrollbar {
+    scrollbar-width: auto;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 4px;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
   }
 }
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
+
+/* Indicador acessível da aba selecionada via borda física */
+[role="tab"][aria-selected="true"] {
+  position: relative;
+}
+
+[role="tab"][aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 2px solid var(--accent-primary);
+}
+
+/* Contenção de rolagem para <dialog> modal e backdrop */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/*
+ * Animação nativa de entrada/saída na top layer para <dialog> com @starting-style
+ * e fallback [data-closing] para navegadores sem transição discreta de display/overlay.
+ */
+dialog.app-modal {
+  opacity: 0;
+  margin: auto;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.22s;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  transition-behavior: allow-discrete;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(8px) scale(0.96);
   }
 }
-p {
-  margin: 0;
+
+dialog.app-modal:is([open]):where(:not([data-closing])) {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(0) scale(1);
+
+    @starting-style {
+      transform: translateY(8px) scale(0.96);
+    }
+  }
+
+  &::backdrop {
+    background-color: rgb(0 0 0 / 0.55);
+
+    @starting-style {
+      background-color: rgb(0 0 0 / 0);
+    }
+  }
 }
 
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
+dialog.app-modal::backdrop {
+  background-color: rgb(0 0 0 / 0);
+  backdrop-filter: blur(2px);
+  transition-property: background-color, display, overlay;
+  transition-duration: 0.22s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
 }
 
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+@media (prefers-reduced-motion: reduce) {
+  dialog.app-modal,
+  dialog.app-modal::backdrop {
+    transition-duration: 0.1s;
+  }
 }
