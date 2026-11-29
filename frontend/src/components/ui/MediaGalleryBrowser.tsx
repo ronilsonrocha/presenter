@@ -8,7 +8,7 @@ import {
   useState,
 } from 'react';
 import { findSpatialCandidate, type SpatialDirection } from '../../utils/spatialNavigation';
-import { Button } from './Button';
+import { Button, IconButton } from './Button';
 import { MediaCard } from './MediaCard';
 import { Panel, PanelHeader } from './Panel';
 import { SearchToolbar } from './SearchToolbar';
@@ -30,6 +30,7 @@ interface MediaGalleryBrowserProps<T extends BaseMediaItem> {
   listTitle: string;
   emptyListText: string;
   projectButtonLabel: string;
+  addToScheduleLabel?: string;
   badgeText: string;
   items?: readonly T[];
   onItemsChange?: (updater: (prev: readonly T[]) => readonly T[]) => void;
@@ -65,6 +66,7 @@ export function MediaGalleryBrowser<T extends BaseMediaItem>({
   listTitle,
   emptyListText,
   projectButtonLabel,
+  addToScheduleLabel = 'Adicionar ao roteiro',
   badgeText,
   items: controlledItems,
   onItemsChange,
@@ -217,14 +219,13 @@ export function MediaGalleryBrowser<T extends BaseMediaItem>({
 
                 <div className="flex items-center gap-1.5">
                   {onAddToSchedule ? (
-                    <Button
+                    <IconButton
                       variant="default"
-                      size="xs"
+                      label={addToScheduleLabel}
                       onClick={() => onAddToSchedule(selectedItem)}
                     >
                       <ListPlus className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>+ Roteiro</span>
-                    </Button>
+                    </IconButton>
                   ) : null}
 
                   <Button

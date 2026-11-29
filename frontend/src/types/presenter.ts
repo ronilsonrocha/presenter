@@ -30,11 +30,17 @@ export interface BibleVerseItem {
 }
 
 /**
+ * Versões bíblicas disponíveis para leitura e registro no Roteiro.
+ */
+export type BibleVersionCode = 'ACF' | 'ARA' | 'NVI' | 'NVT' | 'NTLH';
+
+/**
  * Representa um versículo registrado no histórico recente de leitura/projeção.
  */
 export interface BibleHistoryEntry {
   id: string;
   reference: string;
+  version: BibleVersionCode;
   verseNumber: number;
   text: string;
 }
@@ -105,6 +111,18 @@ export interface ScheduleItem {
   targetId: string;
   title: string;
   subtitle?: string;
+  bibleVersion?: BibleVersionCode;
+  bibleVerseNumber?: number;
+}
+
+/**
+ * Representa um roteiro nomeado com data opcional (ex.: Culto de Domingo, Quarta-feira).
+ */
+export interface SchedulePlan {
+  id: string;
+  name: string;
+  date: string | null;
+  items: readonly ScheduleItem[];
 }
 
 /**

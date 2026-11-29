@@ -5,6 +5,7 @@ import { MainTabs } from '../components/layout/MainTabs';
 import { MusicBrowser } from '../components/music/MusicBrowser';
 import { PresentationBrowser } from '../components/presentation/PresentationBrowser';
 import { QuickBackgroundsSidebar } from '../components/projection/QuickBackgroundsSidebar';
+import { PickScheduleModal } from '../components/schedule/PickScheduleModal';
 import { ScheduleSidebar } from '../components/schedule/ScheduleSidebar';
 import { FontEditorModal } from '../components/settings/FontEditorModal';
 import { SettingsModal } from '../components/settings/SettingsModal';
@@ -22,6 +23,7 @@ import {
   DEFAULT_IDLE_BACKGROUND,
   DEFAULT_PROJECTION_FONT_SETTINGS,
   type BibleHistoryEntry,
+  type BibleVersionCode,
   type ImageItem,
   type MusicTrackItem,
   type PresentationItem,
@@ -30,21 +32,34 @@ import {
   type ProjectionFontSettings,
   type ScheduleItem,
   type ScheduleItemKind,
+  type SchedulePlan,
   type VideoItem,
   type WorkspaceTabId,
 } from '../types/presenter';
 
-function createScheduleId(kind: ScheduleItemKind, targetId: string): string {
-  return `${kind}-${targetId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+const INITIAL_SCHEDULE: SchedulePlan = {
+  id: 'schedule-initial',
+  name: 'Culto de Domingo',
+  date: null,
+  items: [],
+};
+
+interface PendingScheduleDraft {
+  kind: ScheduleItemKind;
+  targetId: string;
+  title: string;
+  subtitle?: string;
+  bibleVersion?: BibleVersionCode;
+  bibleVerseNumber?: number;
 }
 
-function stripFileExtension(filename: string): string {
-  return filename.replace(/\.[^/.]+$/, '');
+function createScheduleItemId(kind: ScheduleItemKind, targetId: string): string {
+  return `${kind}-${targetId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
 /**
  * Tela principal do operador no PC (Church Presenter).
- * Centraliza bibliotecas de mídia, fila ordenada do Roteiro (por referências internas),
+ * Centraliza bibliotecas de mídia, múltiplos roteiros nomeados (com seleção de destino ao adicionar),
  * reprodução contínua de áudio e estado da projeção.
  */
 export function PresenterWorkspace() {
@@ -66,12 +81,15 @@ export function PresenterWorkspace() {
   const [videos, setVideos] = useState<readonly VideoItem[]>(INITIAL_VIDEOS);
   const [tracks, setTracks] = useState<readonly MusicTrackItem[]>(INITIAL_TRACKS);
 
-  const [scheduleItems, setScheduleItems] = useState<readonly ScheduleItem[]>([]);
+  const [schedules, setSchedules] = useState<readonly SchedulePlan[]>([INITIAL_SCHEDULE]);
+  const [activeScheduleId, setActiveScheduleId] = useState<string | null>(INITIAL_SCHEDULE.id);
   const [activeScheduleItemId, setActiveScheduleItemId] = useState<string | null>(null);
+  const [pendingDraft, setPendingDraft] = useState<PendingScheduleDraft | null>(null);
 
   const [projectedContent, setProjectedContent] = useState<ProjectedContent | null>(null);
   const [isProjectionCleared, setIsProjectionCleared] = useState(false);
   const [activeVerse, setActiveVerse] = useState<BibleHistoryEntry>(INITIAL_ACTIVE_VERSE);
+  const [bibleVersion, setBibleVersion] = useState<BibleVersionCode>(INITIAL_ACTIVE_VERSE.version);
   const [bibleHistory, setBibleHistory] = useState<readonly BibleHistoryEntry[]>([]);
 
   const [activeTrackId, setActiveTrackId] = useState<string | null>(null);
@@ -132,8 +150,13 @@ export function PresenterWorkspace() {
   };
 
   const cleanupDeletedReference = (kind: ScheduleItemKind, targetId: string) => {
-    setScheduleItems((prev) =>
-      prev.filter((item) => !(item.kind === kind && item.targetId === targetId)),
+    setSchedules((prev) =>
+      prev.map((schedule) => ({
+        ...schedule,
+        items: schedule.items.filter(
+          (item) => !(item.kind === kind && item.targetId === targetId),
+        ),
+      })),
     );
     if (projectedContent?.kind === kind && projectedContent.item.id === targetId) {
       handleClearProjection();
@@ -192,111 +215,68 @@ export function PresenterWorkspace() {
     cleanupDeletedReference('music', trackId);
   };
 
-  const appendToSchedule = (
-    kind: ScheduleItemKind,
-    targetId: string,
-    title: string,
-    subtitle?: string,
-  ) => {
-    setScheduleItems((prev) => [
-      ...prev,
-      {
-        id: createScheduleId(kind, targetId),
-        kind,
-        targetId,
-        title,
-        subtitle,
-      },
-    ]);
+  const buildScheduleItem = (draft: PendingScheduleDraft): ScheduleItem => ({
+    id: createScheduleItemId(draft.kind, draft.targetId),
+    kind: draft.kind,
+    targetId: draft.targetId,
+    title: draft.title,
+    subtitle: draft.subtitle,
+    bibleVersion: draft.bibleVersion,
+    bibleVerseNumber: draft.bibleVerseNumber,
+  });
+
+  const handleConfirmScheduleTarget = (scheduleId: string) => {
+    if (!pendingDraft) {
+      return;
+    }
+    const newItem = buildScheduleItem(pendingDraft);
+    setSchedules((prev) =>
+      prev.map((schedule) =>
+        schedule.id === scheduleId
+          ? { ...schedule, items: [...schedule.items, newItem] }
+          : schedule,
+      ),
+    );
+    setActiveScheduleId(scheduleId);
+    setPendingDraft(null);
   };
 
-  // Salva cada arquivo importado uma vez na biblioteca correspondente e adiciona o link no Roteiro
-  const handleAddFilesToSchedule = (files: FileList) => {
-    const newImages: ImageItem[] = [];
-    const newPdfs: PresentationItem[] = [];
-    const newVideos: VideoItem[] = [];
-    const newTracks: MusicTrackItem[] = [];
-    const newScheduleEntries: ScheduleItem[] = [];
+  const handleCreateScheduleAndAdd = (name: string, date: string | null) => {
+    if (!pendingDraft) {
+      return;
+    }
+    const newId = `schedule-${Date.now()}`;
+    const newItem = buildScheduleItem(pendingDraft);
+    setSchedules((prev) => [...prev, { id: newId, name, date, items: [newItem] }]);
+    setActiveScheduleId(newId);
+    setActiveScheduleItemId(null);
+    setPendingDraft(null);
+  };
 
-    Array.from(files).forEach((file, index) => {
-      const id = `${Date.now()}-${index}-${file.name}`;
-      const lowerName = file.name.toLowerCase();
+  const handleCreateSchedule = (name: string, date: string | null) => {
+    const newId = `schedule-${Date.now()}`;
+    setSchedules((prev) => [...prev, { id: newId, name, date, items: [] }]);
+    setActiveScheduleId(newId);
+    setActiveScheduleItemId(null);
+  };
 
-      if (file.type.startsWith('image/')) {
-        newImages.push({
-          id,
-          title: file.name,
-          folder: 'Roteiro',
-          fileUrl: URL.createObjectURL(file),
-        });
-        newScheduleEntries.push({
-          id: createScheduleId('image', id),
-          kind: 'image',
-          targetId: id,
-          title: file.name,
-          subtitle: 'Imagem',
-        });
-      } else if (file.type === 'application/pdf' || lowerName.endsWith('.pdf')) {
-        newPdfs.push({
-          id,
-          title: file.name,
-          fileUrl: URL.createObjectURL(file),
-        });
-        newScheduleEntries.push({
-          id: createScheduleId('presentation', id),
-          kind: 'presentation',
-          targetId: id,
-          title: file.name,
-          subtitle: 'PDF',
-        });
-      } else if (file.type.startsWith('video/')) {
-        newVideos.push({
-          id,
-          title: file.name,
-          durationSeconds: 0,
-          fileUrl: URL.createObjectURL(file),
-        });
-        newScheduleEntries.push({
-          id: createScheduleId('video', id),
-          kind: 'video',
-          targetId: id,
-          title: file.name,
-          subtitle: 'Vídeo',
-        });
-      } else if (file.type.startsWith('audio/')) {
-        const cleanTitle = stripFileExtension(file.name);
-        newTracks.push({
-          id,
-          title: cleanTitle,
-          artist: 'Arquivo local',
-          durationSeconds: 0,
-          fileUrl: URL.createObjectURL(file),
-        });
-        newScheduleEntries.push({
-          id: createScheduleId('music', id),
-          kind: 'music',
-          targetId: id,
-          title: cleanTitle,
-          subtitle: 'Música',
-        });
+  const handleUpdateSchedule = (scheduleId: string, name: string, date: string | null) => {
+    setSchedules((prev) =>
+      prev.map((schedule) =>
+        schedule.id === scheduleId ? { ...schedule, name, date } : schedule,
+      ),
+    );
+  };
+
+  const handleDeleteSchedule = (scheduleId: string) => {
+    setSchedules((prev) => {
+      const remaining = prev.filter((schedule) => schedule.id !== scheduleId);
+      if (activeScheduleId === scheduleId) {
+        setActiveScheduleId(remaining[0]?.id ?? null);
+        setActiveScheduleItemId(null);
       }
+      return remaining;
     });
-
-    if (newImages.length > 0) {
-      setImages((prev) => [...newImages, ...prev]);
-    }
-    if (newPdfs.length > 0) {
-      setPresentations((prev) => [...newPdfs, ...prev]);
-    }
-    if (newVideos.length > 0) {
-      setVideos((prev) => [...newVideos, ...prev]);
-    }
-    if (newTracks.length > 0) {
-      setTracks((prev) => [...newTracks, ...prev]);
-    }
-    if (newScheduleEntries.length > 0) {
-      setScheduleItems((prev) => [...prev, ...newScheduleEntries]);
-    }
   };
 
   const handleSelectScheduleItem = (scheduleItem: ScheduleItem) => {
@@ -332,11 +312,16 @@ export function PresenterWorkspace() {
         break;
       }
       case 'bible': {
-        const verseNum = Number(scheduleItem.targetId.split('-').pop()) || 1;
+        const restoredVersion = scheduleItem.bibleVersion ?? bibleVersion;
+        const verseNum = scheduleItem.bibleVerseNumber ?? 1;
+        const cleanReference = scheduleItem.title.replace(/\s*\([^)]+\)$/, '');
+        setBibleVersion(restoredVersion);
+        setActiveTab('biblia');
         handleProjectVerse(
           {
             id: scheduleItem.targetId,
-            reference: scheduleItem.title,
+            reference: cleanReference,
+            version: restoredVersion,
             verseNumber: verseNum,
             text: scheduleItem.subtitle ?? '',
           },
@@ -348,24 +333,35 @@ export function PresenterWorkspace() {
   };
 
   const handleMoveScheduleItem = (itemId: string, direction: -1 | 1) => {
-    setScheduleItems((prev) => {
-      const index = prev.findIndex((item) => item.id === itemId);
-      const nextIndex = index + direction;
-      if (index === -1 || nextIndex < 0 || nextIndex >= prev.length) {
-        return prev;
-      }
-      const copy = [...prev];
-      const [moved] = copy.splice(index, 1);
-      copy.splice(nextIndex, 0, moved);
-      return copy;
-    });
+    setSchedules((prev) =>
+      prev.map((schedule) => {
+        if (schedule.id !== activeScheduleId) {
+          return schedule;
+        }
+        const index = schedule.items.findIndex((item) => item.id === itemId);
+        const nextIndex = index + direction;
+        if (index === -1 || nextIndex < 0 || nextIndex >= schedule.items.length) {
+          return schedule;
+        }
+        const copy = [...schedule.items];
+        const [moved] = copy.splice(index, 1);
+        copy.splice(nextIndex, 0, moved);
+        return { ...schedule, items: copy };
+      }),
+    );
   };
 
   const handleRemoveScheduleItem = (itemId: string) => {
     if (activeScheduleItemId === itemId) {
       setActiveScheduleItemId(null);
     }
-    setScheduleItems((prev) => prev.filter((item) => item.id !== itemId));
+    setSchedules((prev) =>
+      prev.map((schedule) =>
+        schedule.id === activeScheduleId
+          ? { ...schedule, items: schedule.items.filter((item) => item.id !== itemId) }
+          : schedule,
+      ),
+    );
   };
 
   return (
@@ -389,9 +385,16 @@ export function PresenterWorkspace() {
 
       <main className="flex-1 min-h-0 p-2.5 flex gap-2.5 overflow-hidden">
         <ScheduleSidebar
-          items={scheduleItems}
+          schedules={schedules}
+          activeScheduleId={activeScheduleId}
           activeItemId={activeScheduleItemId}
-          onAddFiles={handleAddFilesToSchedule}
+          onSelectSchedule={(id) => {
+            setActiveScheduleId(id);
+            setActiveScheduleItemId(null);
+          }}
+          onCreateSchedule={handleCreateSchedule}
+          onUpdateSchedule={handleUpdateSchedule}
+          onDeleteSchedule={handleDeleteSchedule}
           onSelectItem={handleSelectScheduleItem}
           onMoveItem={handleMoveScheduleItem}
           onRemoveItem={handleRemoveScheduleItem}
@@ -411,10 +414,19 @@ export function PresenterWorkspace() {
           {activeTab === 'biblia' && (
             <BibleBrowser
               selectedVerseNumber={activeVerse.verseNumber}
+              selectedVersion={bibleVersion}
               history={bibleHistory}
+              onChangeVersion={setBibleVersion}
               onProjectVerse={handleProjectVerse}
               onAddToSchedule={(entry) =>
-                appendToSchedule('bible', entry.id, entry.reference, entry.text)
+                setPendingDraft({
+                  kind: 'bible',
+                  targetId: entry.id,
+                  title: `${entry.reference} (${entry.version})`,
+                  subtitle: entry.text,
+                  bibleVersion: entry.version,
+                  bibleVerseNumber: entry.verseNumber,
+                })
               }
               onRemoveHistoryItem={(entryId) =>
                 setBibleHistory((prev) => prev.filter((item) => item.id !== entryId))
@@ -433,7 +445,12 @@ export function PresenterWorkspace() {
               onStop={handleStopMusic}
               onSeekRelative={handleSeekMusicRelative}
               onAddToSchedule={(track) =>
-                appendToSchedule('music', track.id, track.title, track.artist)
+                setPendingDraft({
+                  kind: 'music',
+                  targetId: track.id,
+                  title: track.title,
+                  subtitle: track.artist,
+                })
               }
               onTrackRemoved={handleRemoveTrack}
             />
@@ -444,7 +461,12 @@ export function PresenterWorkspace() {
               onImagesChange={setImages}
               onProjectImage={(item) => handleProjectContent({ kind: 'image', item })}
               onAddToSchedule={(item) =>
-                appendToSchedule('image', item.id, item.title, item.folder)
+                setPendingDraft({
+                  kind: 'image',
+                  targetId: item.id,
+                  title: item.title,
+                  subtitle: item.folder,
+                })
               }
               onImageRemoved={(imageId) => cleanupDeletedReference('image', imageId)}
             />
@@ -457,7 +479,12 @@ export function PresenterWorkspace() {
                 handleProjectContent({ kind: 'presentation', item })
               }
               onAddToSchedule={(item) =>
-                appendToSchedule('presentation', item.id, item.title, 'PDF')
+                setPendingDraft({
+                  kind: 'presentation',
+                  targetId: item.id,
+                  title: item.title,
+                  subtitle: 'PDF',
+                })
               }
               onPresentationRemoved={(presentationId) =>
                 cleanupDeletedReference('presentation', presentationId)
@@ -469,7 +496,14 @@ export function PresenterWorkspace() {
               videos={videos}
               onVideosChange={setVideos}
               onProjectVideo={(item) => handleProjectContent({ kind: 'video', item })}
-              onAddToSchedule={(item) => appendToSchedule('video', item.id, item.title, 'Vídeo')}
+              onAddToSchedule={(item) =>
+                setPendingDraft({
+                  kind: 'video',
+                  targetId: item.id,
+                  title: item.title,
+                  subtitle: 'Vídeo',
+                })
+              }
               onVideoRemoved={(videoId) => cleanupDeletedReference('video', videoId)}
             />
           )}
@@ -480,12 +514,21 @@ export function PresenterWorkspace() {
           defaultBackground={defaultBackground}
           bibleBackground={bibleBackground}
           activeVerseText={activeVerse.text}
-          activeVerseReference={activeVerse.reference}
+          activeVerseReference={`${activeVerse.reference} (${activeVerse.version})`}
           projectedContent={projectedContent}
           isProjectionCleared={isProjectionCleared}
           onClearProjection={handleClearProjection}
         />
       </main>
+
+      <PickScheduleModal
+        isOpen={pendingDraft !== null}
+        itemLabel={pendingDraft?.title ?? ''}
+        schedules={schedules}
+        onClose={() => setPendingDraft(null)}
+        onConfirmSchedule={handleConfirmScheduleTarget}
+        onCreateAndAdd={handleCreateScheduleAndAdd}
+      />
 
       <SettingsModal
         isOpen={isSettingsOpen}

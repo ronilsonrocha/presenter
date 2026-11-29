@@ -113,6 +113,7 @@ export function ImageBrowser({
       listTitle={selectedFolder === ALL_FOLDERS ? 'Imagens Salvas' : `Pasta: ${selectedFolder}`}
       emptyListText="Nenhuma imagem nesta pasta."
       projectButtonLabel="Projetar imagem"
+      addToScheduleLabel="Adicionar imagem ao roteiro"
       badgeText="IMG"
       items={images}
       onItemsChange={onImagesChange}

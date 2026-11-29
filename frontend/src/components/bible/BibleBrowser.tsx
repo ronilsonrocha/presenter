@@ -1,10 +1,22 @@
-import { ChevronDown, ChevronRight, ListPlus, Monitor, Trash2 } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronRight, ListPlus, Monitor, Trash2 } from 'lucide-react';
 import { type KeyboardEvent, useRef, useState } from 'react';
-import type { BibleHistoryEntry, BibleVerseItem } from '../../types/presenter';
+import type {
+  BibleHistoryEntry,
+  BibleVerseItem,
+  BibleVersionCode,
+} from '../../types/presenter';
 import { IconButton } from '../ui/Button';
 import { Panel, PanelHeader } from '../ui/Panel';
 import { SearchToolbar } from '../ui/SearchToolbar';
 import { SelectableList } from '../ui/SelectableList';
+
+const BIBLE_VERSIONS: readonly { code: BibleVersionCode; name: string }[] = [
+  { code: 'ACF', name: 'ACF — Almeida Corrigida Fiel' },
+  { code: 'ARA', name: 'ARA — Almeida Revista e Atualizada' },
+  { code: 'NVI', name: 'NVI — Nova Versão Internacional' },
+  { code: 'NVT', name: 'NVT — Nova Versão Transformadora' },
+  { code: 'NTLH', name: 'NTLH — Nova Tradução na Linguagem de Hoje' },
+];
 
 const BIBLE_BOOKS: readonly string[] = [
   'Gênesis',
@@ -79,7 +91,9 @@ const GENESIS_CHAPTER_ONE_VERSES: readonly BibleVerseItem[] = [
 
 interface BibleBrowserProps {
   selectedVerseNumber: number;
+  selectedVersion: BibleVersionCode;
   history: readonly BibleHistoryEntry[];
+  onChangeVersion: (version: BibleVersionCode) => void;
   onProjectVerse: (entry: BibleHistoryEntry, recordHistory: boolean) => void;
   onAddToSchedule: (entry: BibleHistoryEntry) => void;
   onRemoveHistoryItem: (entryId: string) => void;
@@ -87,12 +101,14 @@ interface BibleBrowserProps {
 
 /**
  * Área principal da aba "Bíblia".
- * Inclui busca, colunas Livro/Capítulo/Versículo (com navegação por setas ↑/↓ e projeção imediata ao clicar)
- * e painel retrátil de Histórico com remoção individual por versículo.
+ * Inclui busca, seletor de versão bíblica, colunas Livro/Capítulo/Versículo
+ * (com navegação por setas ↑/↓ e projeção imediata ao clicar) e Histórico retrátil.
  */
 export function BibleBrowser({
   selectedVerseNumber,
+  selectedVersion,
   history,
+  onChangeVersion,
   onProjectVerse,
   onAddToSchedule,
   onRemoveHistoryItem,
@@ -107,8 +123,9 @@ export function BibleBrowser({
     GENESIS_CHAPTER_ONE_VERSES[0];
 
   const toHistoryEntry = (verse: BibleVerseItem): BibleHistoryEntry => ({
-    id: `${selectedBook}-${selectedChapter}-${verse.number}`,
+    id: `${selectedBook}-${selectedChapter}-${verse.number}-${selectedVersion}`,
     reference: `${selectedBook} ${selectedChapter}:${verse.number}`,
+    version: selectedVersion,
     verseNumber: verse.number,
     text: verse.text,
   });
@@ -158,13 +175,30 @@ export function BibleBrowser({
 
   return (
     <div role="tabpanel" aria-label="Bíblia" className="flex-1 flex flex-col gap-1.5 min-h-0 pt-2">
-      {/* Barra superior de busca bíblica */}
+      {/* Barra superior de busca bíblica + seletor de versão */}
       <SearchToolbar
         value=""
         readOnly
         placeholder="Referência ou texto — ex. João 3:16, Mat 1 o..."
         ariaLabel="Referência ou texto bíblico"
         searchButtonLabel="Buscar versículo"
+        rightActions={
+          <div className="bg-(--bg-input) border border-(--border-subtle) rounded-lg px-2.5 py-1.5 flex items-center gap-1.5 shrink-0">
+            <BookOpen className="w-3.5 h-3.5 text-(--accent-primary) shrink-0" aria-hidden="true" />
+            <select
+              value={selectedVersion}
+              onChange={(event) => onChangeVersion(event.target.value as BibleVersionCode)}
+              aria-label="Versão da Bíblia"
+              className="bg-transparent text-xs font-semibold text-(--text-primary) focus:outline-none cursor-pointer"
+            >
+              {BIBLE_VERSIONS.map((version) => (
+                <option key={version.code} value={version.code} className="bg-(--bg-panel)">
+                  {version.code}
+                </option>
+              ))}
+            </select>
+          </div>
+        }
       />
 
       {/* Navegação em 3 colunas: Livro | Capítulo | Versículo + Histórico */}
@@ -300,6 +334,9 @@ export function BibleBrowser({
                       >
                         <span className="font-semibold text-(--accent-primary-text) shrink-0">
                           {entry.reference}
+                        </span>
+                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-(--bg-pill) text-(--text-muted) shrink-0">
+                          {entry.version}
                         </span>
                         <span className="text-(--text-secondary) truncate">{entry.text}</span>
                       </button>

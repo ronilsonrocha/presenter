@@ -9,6 +9,7 @@ import type {
 export const INITIAL_ACTIVE_VERSE: BibleHistoryEntry = {
   id: 'Gênesis-1-1',
   reference: 'Gênesis 1:1',
+  version: 'ACF',
   verseNumber: 1,
   text: 'NO princípio criou Deus os céus e a terra.',
 };

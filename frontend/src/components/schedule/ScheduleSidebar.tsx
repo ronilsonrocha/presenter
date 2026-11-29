@@ -1,23 +1,30 @@
 import {
   BookOpen,
+  Calendar,
   ChevronDown,
   ChevronUp,
   FileText,
   Film,
   Image as ImageIcon,
   Music,
+  Pencil,
   Plus,
   Trash2,
 } from 'lucide-react';
-import { type ChangeEvent, type DragEvent, useRef, useState } from 'react';
-import type { ScheduleItem, ScheduleItemKind } from '../../types/presenter';
+import { useState } from 'react';
+import type { ScheduleItem, ScheduleItemKind, SchedulePlan } from '../../types/presenter';
 import { Button, IconButton } from '../ui/Button';
 import { Panel } from '../ui/Panel';
+import { ScheduleFormModal } from './ScheduleFormModal';
 
 interface ScheduleSidebarProps {
-  items: readonly ScheduleItem[];
+  schedules: readonly SchedulePlan[];
+  activeScheduleId: string | null;
   activeItemId: string | null;
-  onAddFiles: (files: FileList) => void;
+  onSelectSchedule: (scheduleId: string) => void;
+  onCreateSchedule: (name: string, date: string | null) => void;
+  onUpdateSchedule: (scheduleId: string, name: string, date: string | null) => void;
+  onDeleteSchedule: (scheduleId: string) => void;
   onSelectItem: (item: ScheduleItem) => void;
   onMoveItem: (itemId: string, direction: -1 | 1) => void;
   onRemoveItem: (itemId: string) => void;
@@ -31,70 +38,114 @@ const KIND_META: Record<ScheduleItemKind, { label: string; icon: typeof ImageIco
   music: { label: 'Música', icon: Music },
 };
 
+function formatDateBr(isoDate: string): string {
+  const parts = isoDate.split('-');
+  if (parts.length !== 3) {
+    return isoDate;
+  }
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
 /**
  * Painel lateral esquerdo ("Roteiro").
- * Mantém referências internas (links) ordenadas para imagens, PDFs, vídeos, músicas e versículos,
- * permitindo arrastar arquivos do PC, reordenar a sequência e clicar para projetar.
+ * Permite criar, selecionar, editar (nome e data opcional) e excluir roteiros,
+ * além de organizar e executar os itens adicionados pelas abas do sistema.
  */
 export function ScheduleSidebar({
-  items,
+  schedules,
+  activeScheduleId,
   activeItemId,
-  onAddFiles,
+  onSelectSchedule,
+  onCreateSchedule,
+  onUpdateSchedule,
+  onDeleteSchedule,
   onSelectItem,
   onMoveItem,
   onRemoveItem,
 }: ScheduleSidebarProps) {
-  const [isDraggingOver, setIsDraggingOver] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [formState, setFormState] = useState<{ open: boolean; mode: 'create' | 'edit' }>({
+    open: false,
+    mode: 'create',
+  });
 
-  const handleFileInput = (event: ChangeEvent<HTMLInputElement>) => {
-    const files = event.target.files;
-    if (files && files.length > 0) {
-      onAddFiles(files);
-    }
-    event.target.value = '';
-  };
-
-  const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    if (!isDraggingOver) {
-      setIsDraggingOver(true);
-    }
-  };
-
-  const handleDragLeave = (event: DragEvent<HTMLDivElement>) => {
-    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-      setIsDraggingOver(false);
-    }
-  };
-
-  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    setIsDraggingOver(false);
-    if (event.dataTransfer.files.length > 0) {
-      onAddFiles(event.dataTransfer.files);
-    }
-  };
+  const activeSchedule =
+    schedules.find((schedule) => schedule.id === activeScheduleId) ?? null;
+  const items = activeSchedule?.items ?? [];
 
   return (
-    <aside className="w-60 shrink-0 flex flex-col min-h-0" aria-label="Roteiro do culto">
-      <Panel
-        className={`flex-1 bg-(--bg-panel) transition-colors duration-150 ${
-          isDraggingOver ? 'border-(--accent-primary) ring-1 ring-(--accent-primary)' : ''
-        }`}
-      >
-        {/* Cabeçalho centralizado */}
-        <div className="px-3 py-2.5 border-b border-(--border-subtle) flex items-center justify-center shrink-0">
+    <aside className="w-64 shrink-0 flex flex-col min-h-0" aria-label="Roteiro do culto">
+      <Panel className="flex-1 bg-(--bg-panel)">
+        {/* Cabeçalho com título e botão Novo */}
+        <div className="px-3 py-2 border-b border-(--border-subtle) flex items-center justify-between gap-2 shrink-0">
           <h2 className="text-sm font-bold text-(--text-primary)">Roteiro</h2>
+          <Button
+            variant="default"
+            size="xs"
+            onClick={() => setFormState({ open: true, mode: 'create' })}
+          >
+            <Plus className="w-3 h-3" aria-hidden="true" />
+            <span>Novo</span>
+          </Button>
         </div>
 
-        {/* Lista ordenada ou área para arrastar arquivos */}
-        <div
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onDrop={handleDrop}
-          className="flex-1 min-h-0 flex flex-col"
-        >
+        {/* Seletor de roteiro ativo + Editar / Excluir */}
+        <div className="px-2.5 py-2 border-b border-(--border-subtle) space-y-1.5 shrink-0">
+          {schedules.length > 0 ? (
+            <>
+              <div className="flex items-center gap-1">
+                <select
+                  value={activeSchedule?.id ?? ''}
+                  onChange={(event) => onSelectSchedule(event.target.value)}
+                  aria-label="Selecionar roteiro"
+                  className="min-w-0 flex-1 bg-(--bg-input) border border-(--border-subtle) rounded-md px-2 py-1 text-xs font-medium text-(--text-primary) focus:outline-none focus:border-(--accent-primary) cursor-pointer"
+                >
+                  {schedules.map((schedule) => (
+                    <option key={schedule.id} value={schedule.id} className="bg-(--bg-panel)">
+                      {schedule.name}
+                    </option>
+                  ))}
+                </select>
+
+                <IconButton
+                  label="Editar roteiro"
+                  disabled={!activeSchedule}
+                  onClick={() => setFormState({ open: true, mode: 'edit' })}
+                  className="h-7 w-7"
+                >
+                  <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                </IconButton>
+
+                <IconButton
+                  variant="danger"
+                  label="Excluir roteiro"
+                  disabled={!activeSchedule}
+                  onClick={() => {
+                    if (activeSchedule) {
+                      onDeleteSchedule(activeSchedule.id);
+                    }
+                  }}
+                  className="h-7 w-7"
+                >
+                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                </IconButton>
+              </div>
+
+              {activeSchedule?.date ? (
+                <div className="flex items-center gap-1.5 text-[11px] text-(--text-muted) px-0.5">
+                  <Calendar className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  <span>{formatDateBr(activeSchedule.date)}</span>
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <p className="text-[11px] text-(--text-muted) text-center py-0.5">
+              Nenhum roteiro criado. Clique em <strong>Novo</strong>.
+            </p>
+          )}
+        </div>
+
+        {/* Lista ordenada do roteiro ativo */}
+        <div className="flex-1 min-h-0 flex flex-col">
           {items.length > 0 ? (
             <ol
               className="flex-1 overflow-y-auto custom-scrollbar p-1.5 space-y-1"
@@ -172,33 +223,29 @@ export function ScheduleSidebar({
           ) : (
             <div className="flex-1 flex items-center justify-center p-5 text-center">
               <p className="text-xs leading-relaxed text-(--text-muted)">
-                Arraste arquivos aqui para adicionar ao roteiro
+                {activeSchedule
+                  ? 'Este roteiro está vazio. Use o botão + Roteiro nas abas para adicionar itens.'
+                  : 'Crie um roteiro em + Novo para organizar sua programação.'}
               </p>
             </div>
           )}
         </div>
       </Panel>
 
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/*,application/pdf,.pdf,video/*,audio/*"
-        multiple
-        onChange={handleFileInput}
-        className="sr-only"
-        aria-label="Selecionar arquivos para o roteiro"
+      <ScheduleFormModal
+        isOpen={formState.open}
+        mode={formState.mode}
+        initialName={formState.mode === 'edit' ? (activeSchedule?.name ?? '') : ''}
+        initialDate={formState.mode === 'edit' ? (activeSchedule?.date ?? null) : null}
+        onClose={() => setFormState((prev) => ({ ...prev, open: false }))}
+        onSubmit={(name, date) => {
+          if (formState.mode === 'create') {
+            onCreateSchedule(name, date);
+          } else if (activeSchedule) {
+            onUpdateSchedule(activeSchedule.id, name, date);
+          }
+        }}
       />
-
-      {/* Ação inferior fixa fora do card principal, conforme layout */}
-      <Button
-        variant="default"
-        size="md"
-        onClick={() => fileInputRef.current?.click()}
-        className="w-full mt-2 bg-(--bg-panel) border-(--border-subtle) text-xs font-medium"
-      >
-        <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-        <span>Adicionar Arquivos...</span>
-      </Button>
     </aside>
   );
 }

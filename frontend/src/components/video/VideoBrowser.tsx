@@ -260,14 +260,13 @@ export function VideoBrowser({
                 </div>
 
                 <div className="flex items-center gap-1.5">
-                  <Button
+                  <IconButton
                     variant="default"
-                    size="xs"
+                    label="Adicionar vídeo ao roteiro"
                     onClick={() => onAddToSchedule(selectedVideo)}
                   >
                     <ListPlus className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>+ Roteiro</span>
-                  </Button>
+                  </IconButton>
 
                   <Button
                     variant="accent"

@@ -35,6 +35,7 @@ export function PresentationBrowser({
       listTitle="Apresentações Salvas"
       emptyListText="Nenhuma apresentação encontrada."
       projectButtonLabel="Projetar apresentação"
+      addToScheduleLabel="Adicionar apresentação ao roteiro"
       badgeText="PDF"
       items={presentations}
       onItemsChange={onPresentationsChange}
