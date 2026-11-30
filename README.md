@@ -9,13 +9,15 @@ Sistema SaaS multi-igrejas e local de projeção para cultos (Bíblia, Músicas,
 ```text
 presenter/
 ├── README.md                  # Visão geral e guia rápido do projeto
+├── Makefile                   # Atalhos para rodar e testar backend + frontend juntos
 ├── .gitignore                 # Regras unificadas (Sistema/IDE, .env, Frontend e Backend)
 ├── roteiro_projeto.md         # Especificação, arquitetura modular e fases do projeto
+├── backend/                   # Ambiente Python/Django (requirements.txt + .venv; projeto Django em construção)
 └── frontend/                  # Aplicação React + TypeScript + Vite + Tailwind CSS
     └── DOCUMENTACAO.md        # Arquitetura, padrões React/TS e inventário do frontend
 ```
 
-*(A pasta `backend/` em Python/Django + DRF + Django Channels será criada nas próximas fases conforme o [roteiro_projeto.md](./roteiro_projeto.md).)*
+*(A estrutura completa do `backend/` em Python/Django + DRF + Django Channels será construída por fases conforme o [roteiro_projeto.md](./roteiro_projeto.md).)*
 
 ---
 
@@ -35,9 +37,35 @@ presenter/
 
 ---
 
+## Atalhos do Makefile (Comandos Rápidos)
+
+Na raiz do projeto (`presenter/`), você pode usar o `make` para automatizar frontend e backend sem precisar ativar o `.venv` manualmente nem abrir vários terminais:
+
+| Comando | O que faz |
+| :--- | :--- |
+| `make help` | Lista todos os atalhos disponíveis no terminal. |
+| `make install` | Cria `backend/.venv` (se não existir) e instala dependências do backend e frontend. |
+| `make dev` | Sobe o **backend (Django)** e o **frontend (Vite)** juntos no mesmo terminal (`Ctrl+C` encerra ambos). |
+| `make backend` | Roda apenas o servidor Django (`runserver`). |
+| `make frontend` | Roda apenas o servidor de desenvolvimento do frontend (`npm run dev`). |
+| `make test` | Executa toda a suíte de validação: `pytest` no backend + `lint` e `build` no frontend. |
+| `make test-back` | Executa apenas os testes do backend (`pytest`). |
+| `make test-front` | Executa apenas `lint` (`oxlint`) e `build` (`tsc -b && vite build`) no frontend. |
+| `make lint` | Executa apenas o `oxlint` no frontend. |
+| `make build` | Executa apenas `tsc -b && vite build` no frontend. |
+| `make migrations` | Gera novos arquivos de migração do Django (`makemigrations`). |
+| `make migrate` | Aplica as migrações pendentes no banco Django (`migrate`). |
+| `make createsuperuser` | Cria um superusuário administrativo no Django. |
+
+> **Observação:** comandos que dependem do servidor Django (`make dev`, `make backend`, `make migrate`, `make migrations`, `make createsuperuser`) ficarão ativos assim que inicializarmos o `backend/manage.py` na Fase 1.
+
+---
+
 ## Como Rodar o Frontend Localmente
 
 ```bash
+make frontend
+# ou manualmente:
 cd frontend
 npm install
 npm run dev
@@ -46,6 +74,8 @@ npm run dev
 ### Validação (Lint e Build de Produção)
 
 ```bash
+make test-front
+# ou manualmente:
 cd frontend
 npm run lint   # Oxlint
 npm run build  # TypeScript (tsc -b) + Vite build
