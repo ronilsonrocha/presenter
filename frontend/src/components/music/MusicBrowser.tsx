@@ -22,6 +22,7 @@ interface MusicBrowserProps {
   isPlaying: boolean;
   currentTimeSeconds: number;
   onTracksChange: (updater: (prev: readonly MusicTrackItem[]) => readonly MusicTrackItem[]) => void;
+  onUploadTracks?: (files: FileList) => Promise<void>;
   onSelectTrack: (track: MusicTrackItem) => void;
   onTogglePlay: () => void;
   onStop: () => void;
@@ -41,6 +42,7 @@ export function MusicBrowser({
   isPlaying,
   currentTimeSeconds,
   onTracksChange,
+  onUploadTracks,
   onSelectTrack,
   onTogglePlay,
   onStop,
@@ -94,9 +96,12 @@ export function MusicBrowser({
       return;
     }
 
-    const addedTracks = Array.from(files).map(createTrackFromFile);
-
-    onTracksChange((prev) => [...addedTracks, ...prev]);
+    if (onUploadTracks) {
+      void onUploadTracks(files);
+    } else {
+      const addedTracks = Array.from(files).map(createTrackFromFile);
+      onTracksChange((prev) => [...addedTracks, ...prev]);
+    }
     event.target.value = '';
   };
 

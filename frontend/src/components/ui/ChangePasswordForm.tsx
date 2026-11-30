@@ -1,28 +1,30 @@
 import { KeyRound } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
+import { ApiError } from '../../api/client';
 import { useTransientMessage } from '../../hooks/useTransientMessage';
-import { verifyStoredPassword } from '../../utils/preacher';
 import { Button } from './Button';
 import { PasswordField } from './PasswordField';
 import { StatusBanner } from './StatusBanner';
 
 interface ChangePasswordFormProps {
   profileLabel: string;
-  storedPassword: string | null;
   fieldNamePrefix: string;
   submitLabel?: string;
   columnsClassName?: string;
-  onSavePassword: (newPassword: string) => void;
+  onSavePassword: (
+    currentPassword: string,
+    newPassword: string,
+    confirmPassword: string,
+  ) => Promise<void> | void;
   onCancel?: () => void;
 }
 
 /**
  * Formulário reutilizável (padrão DRY) para troca de senha com 3 campos
- * (senha atual, nova senha e confirmar nova senha) mantendo toggle de visualização.
+ * (senha atual, nova senha e confirmar nova senha) validado pela API Django.
  */
 export function ChangePasswordForm({
   profileLabel,
-  storedPassword,
   fieldNamePrefix,
   submitLabel = 'Salvar nova senha',
   columnsClassName = 'space-y-3',
@@ -33,6 +35,7 @@ export function ChangePasswordForm({
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useTransientMessage(5000);
 
   const clearFeedback = () => {
@@ -44,36 +47,46 @@ export function ChangePasswordForm({
     }
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSuccessMessage(null);
 
-    if (!verifyStoredPassword(storedPassword, currentPassword)) {
-      setErrorMessage('A senha atual não confere.');
+    if (!currentPassword.trim()) {
+      setErrorMessage('Informe a senha atual.');
       return;
     }
 
-    const trimmedNew = newPassword.trim();
-    if (trimmedNew.length < 4) {
-      setErrorMessage('A nova senha deve ter pelo menos 4 caracteres.');
+    if (newPassword.trim().length < 6) {
+      setErrorMessage('A nova senha deve ter pelo menos 6 caracteres.');
       return;
     }
 
-    if (trimmedNew !== confirmPassword.trim()) {
+    if (newPassword !== confirmPassword) {
       setErrorMessage('A confirmação da nova senha não confere.');
       return;
     }
 
     setErrorMessage('');
-    onSavePassword(trimmedNew);
-    setCurrentPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
-    setSuccessMessage(`Senha de ${profileLabel} atualizada com sucesso.`);
+    setIsSubmitting(true);
+    try {
+      await onSavePassword(currentPassword, newPassword, confirmPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setSuccessMessage(`Senha de ${profileLabel} atualizada com sucesso.`);
+    } catch (error) {
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : 'Não foi possível atualizar a senha. Tente novamente.';
+      setErrorMessage(message);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
-    <form method="POST" onSubmit={handleSubmit} className="space-y-3">
+    <form method="POST" onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
       <div className={columnsClassName}>
         <PasswordField
           label="Senha atual"
@@ -96,7 +109,7 @@ export function ChangePasswordForm({
             clearFeedback();
           }}
           autoComplete="new-password"
-          placeholder="Mín. 4 caracteres..."
+          placeholder="Mín. 6 caracteres..."
         />
 
         <PasswordField
@@ -120,15 +133,15 @@ export function ChangePasswordForm({
 
       {successMessage ? <StatusBanner message={successMessage} /> : null}
 
-      <div className="flex items-center justify-end gap-2 pt-1">
+      <div className="flex items-center justify-end gap-2">
         {onCancel ? (
-          <Button variant="ghost" size="sm" onClick={onCancel}>
-            Voltar
+          <Button variant="ghost" size="sm" onClick={onCancel} disabled={isSubmitting}>
+            Cancelar
           </Button>
         ) : null}
-        <Button type="submit" variant="accent" size="sm">
+        <Button type="submit" variant="accent" size="sm" disabled={isSubmitting}>
           <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>{submitLabel}</span>
+          <span>{isSubmitting ? 'Salvando...' : submitLabel}</span>
         </Button>
       </div>
     </form>

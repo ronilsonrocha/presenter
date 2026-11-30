@@ -1,5 +1,7 @@
 import { Building2, LogIn, Mail, ShieldCheck } from 'lucide-react';
 import { type FormEvent, useId, useState } from 'react';
+import { requestPasswordReset } from '../api/accounts';
+import { ApiError } from '../api/client';
 import { Button } from '../components/ui/Button';
 import { Modal } from '../components/ui/Modal';
 import { Panel } from '../components/ui/Panel';
@@ -9,11 +11,11 @@ import { TextField } from '../components/ui/TextField';
 
 interface ChurchLoginPageProps {
   defaultEmail: string;
-  onLoginSuccess: (email: string, stayConnected: boolean) => void;
+  onLoginSuccess: (email: string, password: string, stayConnected: boolean) => Promise<void>;
 }
 
 /**
- * Etapa 1 do acesso SaaS: login da Igreja usando e-mail específico e senha,
+ * Etapa 1 do acesso SaaS: login da Igreja usando e-mail e senha validados na API Django,
  * com opção de permanecer conectado e recuperação de senha por e-mail.
  */
 export function ChurchLoginPage({ defaultEmail, onLoginSuccess }: ChurchLoginPageProps) {
@@ -21,15 +23,17 @@ export function ChurchLoginPage({ defaultEmail, onLoginSuccess }: ChurchLoginPag
   const [password, setPassword] = useState('');
   const [stayConnected, setStayConnected] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
   const [resetEmail, setResetEmail] = useState(defaultEmail);
   const [resetSent, setResetSent] = useState(false);
+  const [isResetSubmitting, setIsResetSubmitting] = useState(false);
 
   const emailId = useId();
   const stayConnectedId = useId();
   const titleId = useId();
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !trimmedEmail.includes('@')) {
@@ -42,7 +46,18 @@ export function ChurchLoginPage({ defaultEmail, onLoginSuccess }: ChurchLoginPag
     }
 
     setErrorMessage('');
-    onLoginSuccess(trimmedEmail, stayConnected);
+    setIsSubmitting(true);
+    try {
+      await onLoginSuccess(trimmedEmail, password, stayConnected);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof ApiError
+          ? error.message
+          : 'Não foi possível conectar ao servidor. Verifique se o backend está ativo.',
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleOpenReset = () => {
@@ -51,12 +66,19 @@ export function ChurchLoginPage({ defaultEmail, onLoginSuccess }: ChurchLoginPag
     setIsResetModalOpen(true);
   };
 
-  const handleSendResetLink = (event: FormEvent<HTMLFormElement>) => {
+  const handleSendResetLink = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!resetEmail.trim() || !resetEmail.includes('@')) {
+    const trimmed = resetEmail.trim();
+    if (!trimmed || !trimmed.includes('@')) {
       return;
     }
-    setResetSent(true);
+    setIsResetSubmitting(true);
+    try {
+      await requestPasswordReset({ email: trimmed });
+      setResetSent(true);
+    } finally {
+      setIsResetSubmitting(false);
+    }
   };
 
   return (
@@ -74,7 +96,12 @@ export function ChurchLoginPage({ defaultEmail, onLoginSuccess }: ChurchLoginPag
           </p>
         </div>
 
-        <form method="POST" onSubmit={handleSubmit} aria-labelledby={titleId} className="space-y-4">
+        <form
+          method="POST"
+          onSubmit={(e) => void handleSubmit(e)}
+          aria-labelledby={titleId}
+          className="space-y-4"
+        >
           <div className="flex flex-col gap-1.5">
             <label htmlFor={emailId} className="text-xs font-medium text-(--text-secondary)">
               E-mail da igreja <span aria-hidden="true">*</span>
@@ -150,66 +177,63 @@ export function ChurchLoginPage({ defaultEmail, onLoginSuccess }: ChurchLoginPag
             </p>
           ) : null}
 
-          <Button type="submit" variant="accent" size="md" className="w-full py-2.5 text-sm">
+          <Button type="submit" variant="accent" size="md" className="w-full" disabled={isSubmitting}>
             <LogIn className="w-4 h-4" aria-hidden="true" />
-            <span>Entrar na Igreja</span>
+            <span>{isSubmitting ? 'Entrando...' : 'Entrar na Igreja'}</span>
           </Button>
         </form>
-
-        <p className="mt-5 text-[11px] text-center text-(--text-faint)">
-          Prévia frontend: informe o e-mail e qualquer senha para acessar os perfis da igreja.
-        </p>
       </Panel>
 
       <Modal
         isOpen={isResetModalOpen}
         onClose={() => setIsResetModalOpen(false)}
-        title="Redefinir senha da igreja"
+        title="Recuperar acesso da igreja"
         maxWidthClassName="max-w-sm"
       >
-        {!resetSent ? (
-          <form method="POST" onSubmit={handleSendResetLink} className="space-y-4">
-            <p className="text-xs text-(--text-secondary) leading-relaxed">
-              Informe o e-mail da igreja. Enviaremos um link temporário para redefinir a senha sem
-              alterar a senha atual até a confirmação.
-            </p>
-
-            <TextField
-              label="E-mail cadastrado"
-              type="email"
-              required
-              autoFocus
-              value={resetEmail}
-              onChange={(event) => setResetEmail(event.target.value)}
-              autoComplete="email"
-            />
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-(--border-subtle)">
-              <Button variant="ghost" size="sm" onClick={() => setIsResetModalOpen(false)}>
-                Cancelar
-              </Button>
-              <Button type="submit" variant="accent" size="sm">
-                <Mail className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Enviar link</span>
-              </Button>
-            </div>
-          </form>
-        ) : (
+        {resetSent ? (
           <div className="space-y-4">
             <StatusBanner
-              title="Link de redefinição enviado"
+              title="Link de recuperação enviado"
               message={
                 <>
-                  Um link temporário foi enviado para <strong>{resetEmail}</strong>.
+                  Se o cadastro existir, enviamos instruções para <strong>{resetEmail}</strong>.
                 </>
               }
             />
+
             <div className="flex justify-end">
               <Button variant="accent" size="sm" onClick={() => setIsResetModalOpen(false)}>
                 Entendi
               </Button>
             </div>
           </div>
+        ) : (
+          <form method="POST" onSubmit={(e) => void handleSendResetLink(e)} className="space-y-4">
+            <p className="text-xs text-(--text-secondary) leading-relaxed">
+              Informe o e-mail de acesso cadastrado para receber um link de redefinição de senha.
+            </p>
+
+            <TextField
+              label="E-mail da conta"
+              name="church_reset_email"
+              type="email"
+              value={resetEmail}
+              onChange={(event) => setResetEmail(event.target.value)}
+              placeholder="igreja@exemplo.com"
+              autoFocus
+              required
+            />
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-(--border-subtle)">
+              <Button variant="ghost" size="sm" onClick={() => setIsResetModalOpen(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" variant="accent" size="sm" disabled={isResetSubmitting}>
+                <Mail className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{isResetSubmitting ? 'Enviando...' : 'Enviar link'}</span>
+              </Button>
+            </div>
+          </form>
         )}
       </Modal>
     </div>

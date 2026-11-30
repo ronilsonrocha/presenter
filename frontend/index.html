@@ -7,10 +7,11 @@
     <meta name="color-scheme" content="light dark" />
     <script>
       try {
+        var hasChurchSession = Boolean(localStorage.getItem('church_presenter_church_token'));
         var savedScheme = localStorage.getItem('color-scheme');
         document
           .querySelector('meta[name="color-scheme"]')
-          .setAttribute('content', savedScheme || 'dark');
+          .setAttribute('content', hasChurchSession ? (savedScheme || 'dark') : 'light');
       } catch (e) {
         // Ignora erro caso armazenamento local esteja bloqueado no navegador
       }

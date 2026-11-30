@@ -46,6 +46,7 @@ interface MediaGalleryBrowserProps<T extends BaseMediaItem> {
   onProject: (item: T) => void;
   onAddToSchedule?: (item: T) => void;
   onRemoved: (itemId: string) => void;
+  onUploadFiles?: (files: FileList) => Promise<void>;
 }
 
 function isSpatialDirection(key: string): key is SpatialDirection {
@@ -84,6 +85,7 @@ export function MediaGalleryBrowser<T extends BaseMediaItem>({
   onProject,
   onAddToSchedule,
   onRemoved,
+  onUploadFiles,
 }: MediaGalleryBrowserProps<T>) {
   const [uncontrolledItems, setUncontrolledItems] = useState<readonly T[]>(initialItems);
   const items = controlledItems ?? uncontrolledItems;
@@ -128,9 +130,13 @@ export function MediaGalleryBrowser<T extends BaseMediaItem>({
       return;
     }
 
-    const added = Array.from(files).map(createItemFromFile);
-    updateItems((prev) => [...added, ...prev]);
-    setSelectedId(added[0].id);
+    if (onUploadFiles) {
+      void onUploadFiles(files);
+    } else {
+      const added = Array.from(files).map(createItemFromFile);
+      updateItems((prev) => [...added, ...prev]);
+      setSelectedId(added[0].id);
+    }
     event.target.value = '';
   };
 

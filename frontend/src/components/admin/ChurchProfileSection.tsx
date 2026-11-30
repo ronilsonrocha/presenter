@@ -1,8 +1,11 @@
-import { Image as ImageIcon, Trash2, Upload } from 'lucide-react';
+import { Image as ImageIcon, Save, Trash2, Upload } from 'lucide-react';
 import { type ChangeEvent, useRef, useState } from 'react';
+import { ApiError } from '../../api/client';
+import { useTransientMessage } from '../../hooks/useTransientMessage';
 import type { ChurchProfile } from '../../types/presenter';
-import { revokeBlobUrl, validateImageUpload } from '../../utils/mediaFactories';
+import { validateImageUpload } from '../../utils/mediaFactories';
 import { Button } from '../ui/Button';
+import { StatusBanner } from '../ui/StatusBanner';
 import { TextField } from '../ui/TextField';
 
 const MAX_BACKGROUND_SIZE_MB = 15;
@@ -10,36 +13,85 @@ const MAX_BACKGROUND_SIZE_MB = 15;
 interface ChurchProfileSectionProps {
   church: ChurchProfile;
   onUpdateChurch: (next: ChurchProfile) => void;
+  onSaveChurch?: (next: ChurchProfile) => Promise<void>;
+  onUploadBackground?: (file: File | null) => Promise<void>;
 }
 
 /**
  * Seção "Dados da Igreja" do Painel Admin:
- * inclui upload da imagem de fundo da tela de perfis (com validação e limpeza de `blob:`)
- * e os campos completos da igreja.
+ * envia alterações cadastrais e imagem de fundo diretamente para `/api/accounts/church/`.
  */
-export function ChurchProfileSection({ church, onUpdateChurch }: ChurchProfileSectionProps) {
+export function ChurchProfileSection({
+  church,
+  onUpdateChurch,
+  onSaveChurch,
+  onUploadBackground,
+}: ChurchProfileSectionProps) {
   const [uploadError, setUploadError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [feedback, setFeedback] = useTransientMessage(5000);
   const bgInputRef = useRef<HTMLInputElement>(null);
 
-  const handleBackgroundPick = (event: ChangeEvent<HTMLInputElement>) => {
+  const handleBackgroundPick = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (file) {
-      const validationError = validateImageUpload(file, MAX_BACKGROUND_SIZE_MB);
-      if (validationError) {
-        setUploadError(validationError);
-      } else {
-        setUploadError('');
-        revokeBlobUrl(church.backgroundImageUrl);
-        onUpdateChurch({ ...church, backgroundImageUrl: URL.createObjectURL(file) });
-      }
-    }
     event.target.value = '';
+    if (!file) {
+      return;
+    }
+
+    const validationError = validateImageUpload(file, MAX_BACKGROUND_SIZE_MB);
+    if (validationError) {
+      setUploadError(validationError);
+      return;
+    }
+
+    setUploadError('');
+    if (onUploadBackground) {
+      setIsSaving(true);
+      try {
+        await onUploadBackground(file);
+        setFeedback('Imagem de fundo da igreja atualizada.');
+      } catch (error) {
+        setUploadError(error instanceof ApiError ? error.message : 'Erro ao enviar imagem.');
+      } finally {
+        setIsSaving(false);
+      }
+    } else {
+      onUpdateChurch({ ...church, backgroundImageUrl: URL.createObjectURL(file) });
+    }
   };
 
-  const handleRemoveBackground = () => {
+  const handleRemoveBackground = async () => {
     setUploadError('');
-    revokeBlobUrl(church.backgroundImageUrl);
-    onUpdateChurch({ ...church, backgroundImageUrl: null });
+    if (onUploadBackground) {
+      setIsSaving(true);
+      try {
+        await onUploadBackground(null);
+        setFeedback('Imagem de fundo removida.');
+      } catch (error) {
+        setUploadError(error instanceof ApiError ? error.message : 'Erro ao remover imagem.');
+      } finally {
+        setIsSaving(false);
+      }
+    } else {
+      onUpdateChurch({ ...church, backgroundImageUrl: null });
+    }
+  };
+
+  const handlePersistChurch = async () => {
+    if (!onSaveChurch) {
+      return;
+    }
+    setUploadError('');
+    setIsSaving(true);
+    try {
+      await onSaveChurch(church);
+      setFeedback('Dados da igreja salvos com sucesso.');
+    } catch (error) {
+      setUploadError(error instanceof ApiError ? error.message : 'Erro ao salvar dados da igreja.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -80,7 +132,12 @@ export function ChurchProfileSection({ church, onUpdateChurch }: ChurchProfileSe
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="default" size="xs" onClick={() => bgInputRef.current?.click()}>
+            <Button
+              variant="default"
+              size="xs"
+              disabled={isSaving}
+              onClick={() => bgInputRef.current?.click()}
+            >
               <Upload className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{church.backgroundImageUrl ? 'Alterar imagem' : 'Enviar imagem de fundo'}</span>
             </Button>
@@ -89,7 +146,8 @@ export function ChurchProfileSection({ church, onUpdateChurch }: ChurchProfileSe
               <Button
                 variant="ghost"
                 size="xs"
-                onClick={handleRemoveBackground}
+                disabled={isSaving}
+                onClick={() => void handleRemoveBackground()}
                 className="text-rose-400 hover:text-rose-300"
               >
                 <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -97,6 +155,8 @@ export function ChurchProfileSection({ church, onUpdateChurch }: ChurchProfileSe
               </Button>
             ) : null}
           </div>
+
+          {feedback ? <StatusBanner message={feedback} /> : null}
 
           {uploadError ? (
             <p role="alert" aria-live="polite" className="text-[11px] text-rose-500">
@@ -109,7 +169,7 @@ export function ChurchProfileSection({ church, onUpdateChurch }: ChurchProfileSe
           ref={bgInputRef}
           type="file"
           accept="image/*"
-          onChange={handleBackgroundPick}
+          onChange={(e) => void handleBackgroundPick(e)}
           className="sr-only"
           aria-label="Imagem de fundo da tela de perfis"
         />
@@ -196,6 +256,20 @@ export function ChurchProfileSection({ church, onUpdateChurch }: ChurchProfileSe
           placeholder="Ex.: Pr. João Silva"
           containerClassName="sm:col-span-4"
         />
+
+        {onSaveChurch ? (
+          <div className="sm:col-span-4 flex justify-end pt-1">
+            <Button
+              variant="accent"
+              size="sm"
+              disabled={isSaving}
+              onClick={() => void handlePersistChurch()}
+            >
+              <Save className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{isSaving ? 'Salvando...' : 'Salvar dados da igreja'}</span>
+            </Button>
+          </div>
+        ) : null}
       </div>
     </div>
   );

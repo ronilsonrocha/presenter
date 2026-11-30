@@ -26,8 +26,8 @@ interface FontEditorModalProps {
   defaultBackground: ProjectionBackground;
   bibleBackground: ProjectionBackground;
   onChangeFont: (next: ProjectionFontSettings) => void;
-  onChangeDefaultBackground: (next: ProjectionBackground) => void;
-  onChangeBibleBackground: (next: ProjectionBackground) => void;
+  onChangeDefaultBackground: (next: ProjectionBackground, file?: File | null) => void;
+  onChangeBibleBackground: (next: ProjectionBackground, file?: File | null) => void;
   onResetAll: () => void;
 }
 

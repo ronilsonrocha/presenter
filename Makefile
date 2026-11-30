@@ -5,6 +5,8 @@
 PYTHON := backend/.venv/bin/python
 PIP := backend/.venv/bin/pip
 PYTEST := .venv/bin/pytest
+NVM_NODE_BIN := $(shell ls -d $$HOME/.nvm/versions/node/*/bin 2>/dev/null | sort -V | tail -n 1)
+export PATH := $(if $(NVM_NODE_BIN),$(NVM_NODE_BIN):,)$(PATH)
 
 help: ## Mostra esta lista de comandos disponíveis
 	@echo "Comandos disponíveis no Church Presenter:"

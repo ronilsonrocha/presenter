@@ -1,6 +1,6 @@
 import { Check, Folder, FolderPlus, Image as ImageIcon, Plus, X } from 'lucide-react';
-import { type ChangeEvent, useMemo, useRef, useState } from 'react';
-import { INITIAL_IMAGE_FOLDERS } from '../../data/initialMedia';
+import { type ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { createImageFolder, fetchImageFolders } from '../../api/midias';
 import type { ImageItem } from '../../types/presenter';
 import { createImageFromFile } from '../../utils/mediaFactories';
 import { Button, IconButton } from '../ui/Button';
@@ -16,6 +16,7 @@ interface ImageBrowserProps {
   onSelectImageId?: (id: string | null) => void;
   onSelectFolder?: (folder: string) => void;
   onImagesChange: (updater: (prev: readonly ImageItem[]) => readonly ImageItem[]) => void;
+  onUploadImages?: (files: FileList, folderName: string) => Promise<void>;
   onProjectImage: (image: ImageItem) => void;
   onAddToSchedule: (image: ImageItem) => void;
   onImageRemoved: (imageId: string) => void;
@@ -33,11 +34,12 @@ export function ImageBrowser({
   onSelectImageId,
   onSelectFolder,
   onImagesChange,
+  onUploadImages,
   onProjectImage,
   onAddToSchedule,
   onImageRemoved,
 }: ImageBrowserProps) {
-  const [customFolders, setCustomFolders] = useState<readonly string[]>(INITIAL_IMAGE_FOLDERS);
+  const [customFolders, setCustomFolders] = useState<readonly string[]>([]);
   const [uncontrolledFolder, setUncontrolledFolder] = useState<string>(ALL_FOLDERS);
   const selectedFolder = controlledFolder ?? uncontrolledFolder;
   const setSelectedFolder = onSelectFolder ?? setUncontrolledFolder;
@@ -45,6 +47,22 @@ export function ImageBrowser({
   const [newFolderName, setNewFolderName] = useState('');
 
   const folderInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    void fetchImageFolders()
+      .then((serverFolders) => {
+        if (active) {
+          setCustomFolders(serverFolders);
+        }
+      })
+      .catch(() => {
+        // Ignora erro se sessão ainda não estiver pronta
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Garante que pastas de imagens importadas diretamente pelo Roteiro também apareçam aqui
   const folders = useMemo(() => {
@@ -74,6 +92,9 @@ export function ImageBrowser({
 
     if (!folders.includes(trimmed)) {
       setCustomFolders((prev) => [...prev, trimmed]);
+      void createImageFolder(trimmed).catch(() => {
+        // Mantém pasta local se criação no servidor falhar
+      });
     }
     setSelectedFolder(trimmed);
     setNewFolderName('');
@@ -97,14 +118,23 @@ export function ImageBrowser({
       ? firstRelativePath.split('/')[0]
       : 'Pasta Importada';
 
-    const newImages = imageFiles.map((file, index) =>
-      createImageFromFile(file, index, importedFolderName),
-    );
-
     setCustomFolders((prev) =>
       prev.includes(importedFolderName) ? prev : [...prev, importedFolderName],
     );
-    onImagesChange((prev) => [...newImages, ...prev]);
+
+    if (onUploadImages) {
+      const transfer = new DataTransfer();
+      for (const file of imageFiles) {
+        transfer.items.add(file);
+      }
+      void onUploadImages(transfer.files, importedFolderName);
+    } else {
+      const newImages = imageFiles.map((file, index) =>
+        createImageFromFile(file, index, importedFolderName),
+      );
+      onImagesChange((prev) => [...newImages, ...prev]);
+    }
+
     setSelectedFolder(importedFolderName);
     event.target.value = '';
   };
@@ -132,6 +162,9 @@ export function ImageBrowser({
         selectedFolder === ALL_FOLDERS || item.folder === selectedFolder
       }
       createItemFromFile={(file, index) => createImageFromFile(file, index, targetUploadFolder)}
+      onUploadFiles={
+        onUploadImages ? (files) => onUploadImages(files, targetUploadFolder) : undefined
+      }
       extraToolbarActions={
         <>
           <input

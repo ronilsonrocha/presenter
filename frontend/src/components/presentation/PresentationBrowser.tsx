@@ -10,6 +10,7 @@ interface PresentationBrowserProps {
   onPresentationsChange: (
     updater: (prev: readonly PresentationItem[]) => readonly PresentationItem[],
   ) => void;
+  onUploadPresentations?: (files: FileList) => Promise<void>;
   onProjectPresentation: (presentation: PresentationItem) => void;
   onAddToSchedule: (presentation: PresentationItem) => void;
   onPresentationRemoved: (presentationId: string) => void;
@@ -24,6 +25,7 @@ export function PresentationBrowser({
   selectedPresentationId,
   onSelectPresentationId,
   onPresentationsChange,
+  onUploadPresentations,
   onProjectPresentation,
   onAddToSchedule,
   onPresentationRemoved,
@@ -76,6 +78,7 @@ export function PresentationBrowser({
       onProject={onProjectPresentation}
       onAddToSchedule={onAddToSchedule}
       onRemoved={onPresentationRemoved}
+      onUploadFiles={onUploadPresentations}
     />
   );
 }

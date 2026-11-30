@@ -1,5 +1,6 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
+from django.contrib.auth.hashers import identify_hasher
 
 from .models import Church, User
 
@@ -9,6 +10,14 @@ class ChurchAdmin(admin.ModelAdmin):
     list_display = ('name', 'email', 'city', 'plan_label', 'is_active')
     search_fields = ('name', 'email', 'city')
     list_filter = ('is_active', 'plan_label')
+
+    def save_model(self, request, obj: Church, form, change: bool) -> None:
+        if obj.access_password:
+            try:
+                identify_hasher(obj.access_password)
+            except ValueError:
+                obj.set_access_password(obj.access_password)
+        super().save_model(request, obj, form, change)
 
 
 @admin.register(User)

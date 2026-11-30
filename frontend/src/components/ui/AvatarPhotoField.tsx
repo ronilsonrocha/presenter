@@ -15,11 +15,12 @@ interface AvatarPhotoFieldProps {
   fallbackIcon?: ReactNode;
   backgroundColor?: string;
   onChangePhoto: (nextUrl: string | null) => void;
+  onSelectFile?: (file: File | null) => Promise<void> | void;
 }
 
 /**
  * Controle reutilizável (padrão DRY) para escolher ou remover a foto de perfil do Pregador,
- * com validação de tamanho/tipo e revogação automática de URLs `blob:` antigas.
+ * enviando o arquivo para a API quando `onSelectFile` é fornecido.
  */
 export function AvatarPhotoField({
   label,
@@ -30,6 +31,7 @@ export function AvatarPhotoField({
   fallbackIcon,
   backgroundColor,
   onChangePhoto,
+  onSelectFile,
 }: AvatarPhotoFieldProps) {
   const [uploadError, setUploadError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -42,8 +44,12 @@ export function AvatarPhotoField({
         setUploadError(validationError);
       } else {
         setUploadError('');
-        revokeBlobUrl(photoUrl);
-        onChangePhoto(URL.createObjectURL(file));
+        if (onSelectFile) {
+          void onSelectFile(file);
+        } else {
+          revokeBlobUrl(photoUrl);
+          onChangePhoto(URL.createObjectURL(file));
+        }
       }
     }
     event.target.value = '';
@@ -51,8 +57,12 @@ export function AvatarPhotoField({
 
   const handleRemove = () => {
     setUploadError('');
-    revokeBlobUrl(photoUrl);
-    onChangePhoto(null);
+    if (onSelectFile) {
+      void onSelectFile(null);
+    } else {
+      revokeBlobUrl(photoUrl);
+      onChangePhoto(null);
+    }
   };
 
   return (

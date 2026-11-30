@@ -8,7 +8,7 @@ interface BackgroundPickerFieldProps {
   description: string;
   value: ProjectionBackground;
   fallbackImageLabel: string;
-  onChange: (next: ProjectionBackground) => void;
+  onChange: (next: ProjectionBackground, imageFile?: File | null) => void;
 }
 
 const COLOR_PRESETS: readonly string[] = [
@@ -51,12 +51,15 @@ export function BackgroundPickerField({
     }
 
     const objectUrl = URL.createObjectURL(file);
-    onChange({
-      ...value,
-      kind: 'image',
-      imageUrl: objectUrl,
-      imageName: file.name,
-    });
+    onChange(
+      {
+        ...value,
+        kind: 'image',
+        imageUrl: objectUrl,
+        imageName: file.name,
+      },
+      file,
+    );
 
     event.target.value = '';
   };
@@ -65,11 +68,14 @@ export function BackgroundPickerField({
     if (value.imageUrl && value.imageUrl.startsWith('blob:')) {
       URL.revokeObjectURL(value.imageUrl);
     }
-    onChange({
-      ...value,
-      imageUrl: null,
-      imageName: null,
-    });
+    onChange(
+      {
+        ...value,
+        imageUrl: null,
+        imageName: null,
+      },
+      null,
+    );
   };
 
   return (

@@ -1,6 +1,7 @@
 import { Download, Plus, Trash2, Upload } from 'lucide-react';
-import { type ChangeEvent, type FormEvent, useRef, useState } from 'react';
-import { DOWNLOADABLE_BIBLE_CATALOG } from '../../data/initialMedia';
+import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'react';
+import { exportBibleVersionJson, fetchDownloadableBibleCatalog } from '../../api/biblia';
+import { ApiError } from '../../api/client';
 import { useTransientMessage } from '../../hooks/useTransientMessage';
 import type { BibleVersionCode, BibleVersionOption } from '../../types/presenter';
 import { Button, IconButton } from '../ui/Button';
@@ -11,41 +12,62 @@ import { TextField } from '../ui/TextField';
 interface BibleVersionsSectionProps {
   bibleVersions: readonly BibleVersionOption[];
   enabledBibleVersions: readonly BibleVersionCode[];
-  onToggleBibleVersion: (code: BibleVersionCode) => void;
-  onAddBibleVersion: (version: BibleVersionOption) => void;
-  onRemoveBibleVersion: (code: BibleVersionCode) => void;
+  onToggleBibleVersion: (code: BibleVersionCode) => Promise<void> | void;
+  onAddBibleVersion: (
+    version: BibleVersionOption & { file?: File | null },
+  ) => Promise<void> | void;
+  onInstallCatalogVersion?: (version: BibleVersionOption) => Promise<void> | void;
+  onRemoveBibleVersion: (code: BibleVersionCode) => Promise<void> | void;
 }
 
 /**
  * Seção "Versões da Bíblia" no Painel Admin:
- * permite adicionar/importar novas traduções, baixar versões no catálogo do sistema,
- * baixar o arquivo da Bíblia instalada, habilitar/desabilitar para os pregadores e excluir.
+ * integrada com `/api/biblia/versions/`, catálogo oficial e exportação JSON.
  */
 export function BibleVersionsSection({
   bibleVersions,
   enabledBibleVersions,
   onToggleBibleVersion,
   onAddBibleVersion,
+  onInstallCatalogVersion,
   onRemoveBibleVersion,
 }: BibleVersionsSectionProps) {
   const [customCode, setCustomCode] = useState('');
   const [customName, setCustomName] = useState('');
-  const [importedFileName, setImportedFileName] = useState<string | null>(null);
+  const [importedFile, setImportedFile] = useState<File | null>(null);
+  const [catalogVersions, setCatalogVersions] = useState<readonly BibleVersionOption[]>([]);
   const [errorMessage, setErrorMessage] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<BibleVersionOption | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useTransientMessage(5000);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    let active = true;
+    void fetchDownloadableBibleCatalog()
+      .then((items) => {
+        if (active) {
+          setCatalogVersions(items);
+        }
+      })
+      .catch(() => {
+        // Mantém catálogo padrão se não houver conexão no momento
+      });
+    return () => {
+      active = false;
+    };
+  }, [bibleVersions]);
+
   const installedCodes = new Set(bibleVersions.map((item) => item.code.toUpperCase()));
-  const downloadableItems = DOWNLOADABLE_BIBLE_CATALOG.filter(
+  const downloadableItems = catalogVersions.filter(
     (item) => !installedCodes.has(item.code.toUpperCase()),
   );
 
   const handleImportFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
-      setImportedFileName(file.name);
+      setImportedFile(file);
       if (!customName.trim()) {
         setCustomName(file.name.replace(/\.[^/.]+$/, ''));
       }
@@ -63,7 +85,7 @@ export function BibleVersionsSection({
     event.target.value = '';
   };
 
-  const handleAddCustomVersion = (event: FormEvent<HTMLFormElement>) => {
+  const handleAddCustomVersion = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const normalizedCode = customCode.trim().toUpperCase();
     const trimmedName = customName.trim();
@@ -83,37 +105,64 @@ export function BibleVersionsSection({
       : `${normalizedCode} — ${trimmedName}`;
 
     setErrorMessage('');
-    onAddBibleVersion({
-      code: normalizedCode,
-      name: formattedName,
-      source: 'custom',
-      fileName: importedFileName,
-    });
-    setCustomCode('');
-    setCustomName('');
-    setImportedFileName(null);
-    setFeedbackMessage(`Versão ${normalizedCode} adicionada e liberada para os pregadores.`);
+    setIsSubmitting(true);
+    try {
+      await onAddBibleVersion({
+        code: normalizedCode,
+        name: formattedName,
+        source: 'custom',
+        fileName: importedFile?.name ?? null,
+        file: importedFile,
+      });
+      setCustomCode('');
+      setCustomName('');
+      setImportedFile(null);
+      setFeedbackMessage(`Versão ${normalizedCode} adicionada e liberada para os pregadores.`);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof ApiError ? error.message : 'Erro ao cadastrar versão da Bíblia.',
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleInstallFromCatalog = (version: BibleVersionOption) => {
+  const handleInstallFromCatalog = async (version: BibleVersionOption) => {
     if (installedCodes.has(version.code.toUpperCase())) {
       return;
     }
-    onAddBibleVersion(version);
-    setFeedbackMessage(`Bíblia ${version.code} baixada no sistema com sucesso.`);
+    try {
+      if (onInstallCatalogVersion) {
+        await onInstallCatalogVersion(version);
+      } else {
+        await onAddBibleVersion(version);
+      }
+      setFeedbackMessage(`Bíblia ${version.code} baixada no sistema com sucesso.`);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof ApiError ? error.message : 'Erro ao baixar versão do catálogo.',
+      );
+    }
   };
 
-  const handleDownloadBibleFile = (version: BibleVersionOption) => {
-    const payload = JSON.stringify(
-      {
-        code: version.code,
-        name: version.name,
-        exportedAt: new Date().toISOString(),
-      },
-      null,
-      2,
-    );
-    const blob = new Blob([payload], { type: 'application/json;charset=utf-8' });
+  const handleDownloadBibleFile = async (version: BibleVersionOption) => {
+    let payload: unknown = {
+      code: version.code,
+      name: version.name,
+      exportedAt: new Date().toISOString(),
+    };
+
+    if (version.id !== undefined) {
+      try {
+        payload = await exportBibleVersionJson(version.id);
+      } catch {
+        // Fallback com metadados básicos se falhar
+      }
+    }
+
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
@@ -135,16 +184,15 @@ export function BibleVersionsSection({
         </p>
       </div>
 
-      {/* Formulário para adicionar versão personalizada ou importar arquivo */}
       <form
         method="POST"
-        onSubmit={handleAddCustomVersion}
+        onSubmit={(e) => void handleAddCustomVersion(e)}
         className="rounded-xl border border-(--border-subtle) bg-(--bg-control-subtle) p-4 space-y-3"
       >
         <div>
           <h3 className="text-xs font-bold text-(--text-primary)">Adicionar Versão da Bíblia</h3>
           <p className="text-[11px] text-(--text-muted)">
-            Cadastre uma nova tradução manualmente ou importe um arquivo local de Bíblia.
+            Cadastre uma nova tradução manualmente ou importe um arquivo JSON estruturado.
           </p>
         </div>
 
@@ -192,25 +240,25 @@ export function BibleVersionsSection({
           <div className="flex items-center gap-2 min-w-0">
             <Button variant="default" size="xs" onClick={() => fileInputRef.current?.click()}>
               <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Importar arquivo (.json, .txt, .xml)</span>
+              <span>Importar arquivo (.json)</span>
             </Button>
-            {importedFileName ? (
+            {importedFile ? (
               <span className="text-[11px] text-(--text-muted) truncate max-w-44">
-                {importedFileName}
+                {importedFile.name}
               </span>
             ) : null}
           </div>
 
-          <Button type="submit" variant="accent" size="sm">
+          <Button type="submit" variant="accent" size="sm" disabled={isSubmitting}>
             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Adicionar Versão</span>
+            <span>{isSubmitting ? 'Adicionando...' : 'Adicionar Versão'}</span>
           </Button>
         </div>
 
         <input
           ref={fileInputRef}
           type="file"
-          accept=".json,.txt,.xml,.bblx,application/json,text/plain,text/xml"
+          accept=".json,application/json"
           onChange={handleImportFile}
           className="sr-only"
           aria-label="Importar arquivo da Bíblia"
@@ -219,7 +267,6 @@ export function BibleVersionsSection({
 
       {feedbackMessage ? <StatusBanner message={feedbackMessage} /> : null}
 
-      {/* Catálogo para baixar Bíblias diretamente dentro do sistema */}
       {downloadableItems.length > 0 ? (
         <div className="rounded-xl border border-(--border-subtle) bg-(--bg-control-subtle) p-4 space-y-2.5">
           <div>
@@ -241,7 +288,7 @@ export function BibleVersionsSection({
                 <Button
                   variant="default"
                   size="xs"
-                  onClick={() => handleInstallFromCatalog(version)}
+                  onClick={() => void handleInstallFromCatalog(version)}
                   className="shrink-0"
                 >
                   <Download className="w-3.5 h-3.5" aria-hidden="true" />
@@ -253,7 +300,6 @@ export function BibleVersionsSection({
         </div>
       ) : null}
 
-      {/* Lista de Bíblias disponíveis na igreja (habilitar para pregadores, baixar arquivo ou excluir) */}
       <div className="space-y-2">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-(--text-muted)">
           Versões Instaladas na Igreja ({bibleVersions.length})
@@ -279,7 +325,7 @@ export function BibleVersionsSection({
                     type="checkbox"
                     checked={isEnabled}
                     disabled={isLastEnabled}
-                    onChange={() => onToggleBibleVersion(version.code)}
+                    onChange={() => void onToggleBibleVersion(version.code)}
                     className="w-4 h-4 accent-(--accent-primary) cursor-pointer shrink-0"
                   />
                   <div className="min-w-0">
@@ -296,7 +342,7 @@ export function BibleVersionsSection({
                 <div className="flex items-center gap-1 shrink-0">
                   <IconButton
                     label={`Baixar arquivo da Bíblia ${version.code}`}
-                    onClick={() => handleDownloadBibleFile(version)}
+                    onClick={() => void handleDownloadBibleFile(version)}
                   >
                     <Download className="w-4 h-4" aria-hidden="true" />
                   </IconButton>
@@ -321,7 +367,6 @@ export function BibleVersionsSection({
         </ul>
       </div>
 
-      {/* Modal de confirmação de exclusão de versão bíblica */}
       <ConfirmDialog
         isOpen={deleteTarget !== null}
         title="Confirmar exclusão da Bíblia"
@@ -333,9 +378,16 @@ export function BibleVersionsSection({
             return;
           }
           const removedCode = deleteTarget.code;
-          onRemoveBibleVersion(removedCode);
           setDeleteTarget(null);
-          setFeedbackMessage(`Bíblia ${removedCode} excluída do sistema.`);
+          void Promise.resolve(onRemoveBibleVersion(removedCode))
+            .then(() => {
+              setFeedbackMessage(`Bíblia ${removedCode} excluída do sistema.`);
+            })
+            .catch((error: unknown) => {
+              setErrorMessage(
+                error instanceof ApiError ? error.message : 'Erro ao excluir versão da Bíblia.',
+              );
+            });
         }}
       />
     </div>

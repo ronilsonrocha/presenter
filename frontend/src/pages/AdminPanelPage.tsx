@@ -14,6 +14,8 @@ import {
   Users,
 } from 'lucide-react';
 import { type ChangeEvent, type FormEvent, useRef, useState } from 'react';
+import { changeAuthenticatedPassword } from '../api/accounts';
+import { ApiError } from '../api/client';
 import { BibleVersionsSection } from '../components/admin/BibleVersionsSection';
 import { ChurchProfileSection } from '../components/admin/ChurchProfileSection';
 import { PreacherFormFields } from '../components/admin/PreacherFormFields';
@@ -56,7 +58,6 @@ type AdminSectionId =
 
 interface AdminPanelPageProps {
   church: ChurchProfile;
-  adminPassword: string | null;
   preachers: readonly PreacherProfile[];
   bibleVersions: readonly BibleVersionOption[];
   enabledBibleVersions: readonly BibleVersionCode[];
@@ -65,34 +66,36 @@ interface AdminPanelPageProps {
   images: readonly ImageItem[];
   presentations: readonly PresentationItem[];
   onUpdateChurch: (next: ChurchProfile) => void;
-  onUpdateAdminPassword: (newPassword: string) => void;
-  onAddPreacher: (preacher: PreacherProfile) => void;
-  onUpdatePreacher: (preacher: PreacherProfile) => void;
-  onRemovePreacher: (preacherId: string) => void;
-  onToggleBibleVersion: (code: BibleVersionCode) => void;
-  onAddBibleVersion: (version: BibleVersionOption) => void;
-  onRemoveBibleVersion: (code: BibleVersionCode) => void;
-  onAddTracks: (files: FileList) => void;
-  onRemoveTrack: (id: string) => void;
-  onAddVideos: (files: FileList) => void;
-  onRemoveVideo: (id: string) => void;
-  onAddImages: (files: FileList) => void;
-  onRemoveImage: (id: string) => void;
-  onAddPresentations: (files: FileList) => void;
-  onRemovePresentation: (id: string) => void;
-  onBackToProfiles: () => void;
+  onSaveChurch?: (next: ChurchProfile) => Promise<void>;
+  onUploadChurchBackground?: (file: File | null) => Promise<void>;
+  onAddPreacher: (preacher: Omit<PreacherProfile, 'id'>) => Promise<void> | void;
+  onUpdatePreacher: (preacher: PreacherProfile) => Promise<void> | void;
+  onRemovePreacher: (preacherId: string) => Promise<void> | void;
+  onToggleBibleVersion: (code: BibleVersionCode) => Promise<void> | void;
+  onAddBibleVersion: (
+    version: BibleVersionOption & { file?: File | null },
+  ) => Promise<void> | void;
+  onInstallCatalogVersion?: (version: BibleVersionOption) => Promise<void> | void;
+  onRemoveBibleVersion: (code: BibleVersionCode) => Promise<void> | void;
+  onAddTracks: (files: FileList) => Promise<void> | void;
+  onRemoveTrack: (id: string) => Promise<void> | void;
+  onAddVideos: (files: FileList) => Promise<void> | void;
+  onRemoveVideo: (id: string) => Promise<void> | void;
+  onAddImages: (files: FileList) => Promise<void> | void;
+  onRemoveImage: (id: string) => Promise<void> | void;
+  onAddPresentations: (files: FileList) => Promise<void> | void;
+  onRemovePresentation: (id: string) => Promise<void> | void;
+  onBackToProfiles: () => Promise<void> | void;
 }
 
 const DEFAULT_AVATAR_COLOR = '#45586e';
 
 /**
  * Painel Administrativo da Igreja ("Admin").
- * O administrador gerencia os pregadores (cadastro, edição e exclusão confirmada),
- * segurança administrativa, dados da igreja, versões da Bíblia e acervo de mídias.
+ * Todos os cadastros, edições e uploads são persistidos diretamente no backend Django.
  */
 export function AdminPanelPage({
   church,
-  adminPassword,
   preachers,
   bibleVersions,
   enabledBibleVersions,
@@ -101,12 +104,14 @@ export function AdminPanelPage({
   images,
   presentations,
   onUpdateChurch,
-  onUpdateAdminPassword,
+  onSaveChurch,
+  onUploadChurchBackground,
   onAddPreacher,
   onUpdatePreacher,
   onRemovePreacher,
   onToggleBibleVersion,
   onAddBibleVersion,
+  onInstallCatalogVersion,
   onRemoveBibleVersion,
   onAddTracks,
   onRemoveTrack,
@@ -120,13 +125,14 @@ export function AdminPanelPage({
 }: AdminPanelPageProps) {
   const [activeSection, setActiveSection] = useState<AdminSectionId>('preachers');
 
-  // Rascunho do formulário "Adicionar Novo Pregador"
   const [newPreacherDraft, setNewPreacherDraft] =
     useState<PreacherFormDraft>(EMPTY_PREACHER_DRAFT);
+  const [preacherError, setPreacherError] = useState('');
+  const [isSavingPreacher, setIsSavingPreacher] = useState(false);
 
-  // Estados dos modais de Edição, Exclusão confirmada e mensagens temporárias (5 segundos)
   const [editTarget, setEditTarget] = useState<PreacherProfile | null>(null);
   const [editDraft, setEditDraft] = useState<PreacherFormDraft>(EMPTY_PREACHER_DRAFT);
+  const [editError, setEditError] = useState('');
   const [removeTarget, setRemoveTarget] = useState<PreacherProfile | null>(null);
   const [preacherFeedback, setPreacherFeedback] = useTransientMessage(5000);
 
@@ -146,31 +152,41 @@ export function AdminPanelPage({
     { id: 'presentations', label: 'Apresentações (PDF)', count: presentations.length, icon: FileText },
   ];
 
-  const handleCreatePreacher = (event: FormEvent<HTMLFormElement>) => {
+  const handleCreatePreacher = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const normalized = normalizePreacherDraft(newPreacherDraft);
     if (!hasAllRequiredPreacherFields(normalized)) {
       return;
     }
 
-    onAddPreacher({
-      id: `pr-${Date.now()}`,
-      ...normalized,
-      avatarColor: DEFAULT_AVATAR_COLOR,
-      photoUrl: null,
-      hasPassword: false,
-      password: null,
-    });
-    setNewPreacherDraft(EMPTY_PREACHER_DRAFT);
-    setPreacherFeedback(`Pregador ${normalized.name} cadastrado com sucesso.`);
+    setPreacherError('');
+    setIsSavingPreacher(true);
+    try {
+      await onAddPreacher({
+        ...normalized,
+        avatarColor: DEFAULT_AVATAR_COLOR,
+        photoUrl: null,
+        hasPassword: false,
+        password: null,
+      });
+      setNewPreacherDraft(EMPTY_PREACHER_DRAFT);
+      setPreacherFeedback(`Pregador ${normalized.name} cadastrado com sucesso.`);
+    } catch (error) {
+      setPreacherError(
+        error instanceof ApiError ? error.message : 'Não foi possível cadastrar o pregador.',
+      );
+    } finally {
+      setIsSavingPreacher(false);
+    }
   };
 
   const handleOpenEditModal = (preacher: PreacherProfile) => {
+    setEditError('');
     setEditDraft(preacherToFormDraft(preacher));
     setEditTarget(preacher);
   };
 
-  const handleSaveEditedPreacher = (event: FormEvent<HTMLFormElement>) => {
+  const handleSaveEditedPreacher = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!editTarget) {
       return;
@@ -180,28 +196,37 @@ export function AdminPanelPage({
       return;
     }
 
-    onUpdatePreacher({
-      ...editTarget,
-      ...normalized,
-    });
-    setEditTarget(null);
-    setPreacherFeedback(`Dados de ${normalized.name} atualizados com sucesso.`);
+    setEditError('');
+    setIsSavingPreacher(true);
+    try {
+      await onUpdatePreacher({
+        ...editTarget,
+        ...normalized,
+      });
+      setEditTarget(null);
+      setPreacherFeedback(`Dados de ${normalized.name} atualizados com sucesso.`);
+    } catch (error) {
+      setEditError(
+        error instanceof ApiError ? error.message : 'Não foi possível atualizar o pregador.',
+      );
+    } finally {
+      setIsSavingPreacher(false);
+    }
   };
 
   const handleFilePick = (
     event: ChangeEvent<HTMLInputElement>,
-    handler: (files: FileList) => void,
+    handler: (files: FileList) => Promise<void> | void,
   ) => {
     const files = event.target.files;
     if (files && files.length > 0) {
-      handler(files);
+      void handler(files);
     }
     event.target.value = '';
   };
 
   return (
     <div className="h-screen w-full bg-(--bg-app) text-(--text-primary) flex flex-col overflow-hidden">
-      {/* Cabeçalho administrativo (sem foto nem acesso à apresentação, pois representa a igreja) */}
       <header className="px-4 py-2.5 bg-(--bg-panel) border-b border-(--border-subtle) flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-(--accent-primary) text-(--accent-primary-contrast) flex items-center justify-center shrink-0">
@@ -215,13 +240,17 @@ export function AdminPanelPage({
           </div>
         </div>
 
-        <Button variant="default" size="sm" onClick={onBackToProfiles} className="shrink-0">
+        <Button
+          variant="default"
+          size="sm"
+          onClick={() => void onBackToProfiles()}
+          className="shrink-0"
+        >
           <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Voltar aos Perfis</span>
         </Button>
       </header>
 
-      {/* Corpo com menu lateral + painel administrativo responsivo para notebooks 14" até monitores grandes */}
       <main className="flex-1 min-h-0 p-2.5 xl:p-3.5 flex flex-col md:flex-row gap-2.5 xl:gap-3.5 overflow-hidden">
         <aside
           className="w-full md:w-56 lg:w-64 xl:w-72 2xl:w-80 shrink-0 flex flex-col min-h-0"
@@ -263,7 +292,6 @@ export function AdminPanelPage({
 
         <section className="flex-1 min-w-0 min-h-0 flex flex-col">
           <Panel className="flex-1 bg-(--bg-panel) p-4 xl:p-6 overflow-y-auto custom-scrollbar">
-            {/* Seção 1: Pregadores */}
             {activeSection === 'preachers' ? (
               <div className="space-y-5 max-w-3xl xl:max-w-4xl 2xl:max-w-5xl">
                 <div>
@@ -278,7 +306,7 @@ export function AdminPanelPage({
 
                 <form
                   method="POST"
-                  onSubmit={handleCreatePreacher}
+                  onSubmit={(e) => void handleCreatePreacher(e)}
                   className="rounded-xl border border-(--border-subtle) bg-(--bg-control-subtle) p-4 space-y-3"
                 >
                   <PreacherFormFields value={newPreacherDraft} onChange={setNewPreacherDraft} />
@@ -292,9 +320,15 @@ export function AdminPanelPage({
                     </span>
                   </div>
 
+                  {preacherError ? (
+                    <p role="alert" aria-live="polite" className="text-xs text-rose-500">
+                      {preacherError}
+                    </p>
+                  ) : null}
+
                   <div className="flex justify-end pt-1">
-                    <Button type="submit" variant="accent" size="sm">
-                      Adicionar Pregador
+                    <Button type="submit" variant="accent" size="sm" disabled={isSavingPreacher}>
+                      {isSavingPreacher ? 'Salvando...' : 'Adicionar Pregador'}
                     </Button>
                   </div>
                 </form>
@@ -352,7 +386,6 @@ export function AdminPanelPage({
               </div>
             ) : null}
 
-            {/* Seção 1B: Senha do Administrador */}
             {activeSection === 'admin-security' ? (
               <div className="space-y-5 max-w-xl xl:max-w-2xl">
                 <div>
@@ -367,32 +400,36 @@ export function AdminPanelPage({
                 <div className="rounded-xl border border-(--border-subtle) bg-(--bg-control-subtle) p-4 space-y-3">
                   <ChangePasswordForm
                     profileLabel="Admin"
-                    storedPassword={adminPassword}
                     fieldNamePrefix="admin_settings"
                     submitLabel="Trocar senha do Admin"
-                    onSavePassword={onUpdateAdminPassword}
+                    onSavePassword={(currentPwd, nextPwd, confirmPwd) =>
+                      changeAuthenticatedPassword(currentPwd, nextPwd, confirmPwd)
+                    }
                   />
                 </div>
               </div>
             ) : null}
 
-            {/* Seção 2: Dados da Igreja */}
             {activeSection === 'church' ? (
-              <ChurchProfileSection church={church} onUpdateChurch={onUpdateChurch} />
+              <ChurchProfileSection
+                church={church}
+                onUpdateChurch={onUpdateChurch}
+                onSaveChurch={onSaveChurch}
+                onUploadBackground={onUploadChurchBackground}
+              />
             ) : null}
 
-            {/* Seção 3: Versões da Bíblia */}
             {activeSection === 'bible' ? (
               <BibleVersionsSection
                 bibleVersions={bibleVersions}
                 enabledBibleVersions={enabledBibleVersions}
                 onToggleBibleVersion={onToggleBibleVersion}
                 onAddBibleVersion={onAddBibleVersion}
+                onInstallCatalogVersion={onInstallCatalogVersion}
                 onRemoveBibleVersion={onRemoveBibleVersion}
               />
             ) : null}
 
-            {/* Seção 4: Músicas */}
             {activeSection === 'music' ? (
               <AdminMediaListSection
                 title="Músicas da Igreja"
@@ -400,11 +437,10 @@ export function AdminPanelPage({
                 addLabel="Adicionar Música"
                 items={tracks.map((t) => ({ id: t.id, title: t.title, subtitle: t.artist }))}
                 onTriggerUpload={() => audioInputRef.current?.click()}
-                onRemove={onRemoveTrack}
+                onRemove={(id) => void onRemoveTrack(id)}
               />
             ) : null}
 
-            {/* Seção 5: Vídeos */}
             {activeSection === 'videos' ? (
               <AdminMediaListSection
                 title="Vídeos da Igreja"
@@ -412,11 +448,10 @@ export function AdminPanelPage({
                 addLabel="Adicionar Vídeos"
                 items={videos.map((v) => ({ id: v.id, title: v.title, subtitle: 'Vídeo' }))}
                 onTriggerUpload={() => videoInputRef.current?.click()}
-                onRemove={onRemoveVideo}
+                onRemove={(id) => void onRemoveVideo(id)}
               />
             ) : null}
 
-            {/* Seção 6: Imagens */}
             {activeSection === 'images' ? (
               <AdminMediaListSection
                 title="Imagens da Igreja"
@@ -424,11 +459,10 @@ export function AdminPanelPage({
                 addLabel="Adicionar Imagem"
                 items={images.map((img) => ({ id: img.id, title: img.title, subtitle: img.folder }))}
                 onTriggerUpload={() => imageInputRef.current?.click()}
-                onRemove={onRemoveImage}
+                onRemove={(id) => void onRemoveImage(id)}
               />
             ) : null}
 
-            {/* Seção 7: Apresentações PDF */}
             {activeSection === 'presentations' ? (
               <AdminMediaListSection
                 title="Apresentações (PDF)"
@@ -440,14 +474,13 @@ export function AdminPanelPage({
                   subtitle: 'Documento PDF',
                 }))}
                 onTriggerUpload={() => pdfInputRef.current?.click()}
-                onRemove={onRemovePresentation}
+                onRemove={(id) => void onRemovePresentation(id)}
               />
             ) : null}
           </Panel>
         </section>
       </main>
 
-      {/* Modal de edição do pregador */}
       <Modal
         isOpen={editTarget !== null}
         onClose={() => setEditTarget(null)}
@@ -455,22 +488,27 @@ export function AdminPanelPage({
         maxWidthClassName="max-w-2xl"
       >
         {editTarget ? (
-          <form method="POST" onSubmit={handleSaveEditedPreacher} className="space-y-4">
+          <form method="POST" onSubmit={(e) => void handleSaveEditedPreacher(e)} className="space-y-4">
             <PreacherFormFields value={editDraft} onChange={setEditDraft} />
+
+            {editError ? (
+              <p role="alert" aria-live="polite" className="text-xs text-rose-500">
+                {editError}
+              </p>
+            ) : null}
 
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-(--border-subtle)">
               <Button variant="ghost" size="sm" onClick={() => setEditTarget(null)}>
                 Cancelar
               </Button>
-              <Button type="submit" variant="accent" size="sm">
-                Salvar alterações
+              <Button type="submit" variant="accent" size="sm" disabled={isSavingPreacher}>
+                {isSavingPreacher ? 'Salvando...' : 'Salvar alterações'}
               </Button>
             </div>
           </form>
         ) : null}
       </Modal>
 
-      {/* Modal de confirmação de remoção do pregador */}
       <ConfirmDialog
         isOpen={removeTarget !== null}
         title="Confirmar remoção do pregador"
@@ -482,14 +520,21 @@ export function AdminPanelPage({
           if (!removeTarget) {
             return;
           }
+          const removedId = removeTarget.id;
           const removedName = removeTarget.name;
-          onRemovePreacher(removeTarget.id);
           setRemoveTarget(null);
-          setPreacherFeedback(`Pregador ${removedName} removido com sucesso.`);
+          void Promise.resolve(onRemovePreacher(removedId))
+            .then(() => {
+              setPreacherFeedback(`Pregador ${removedName} removido com sucesso.`);
+            })
+            .catch((error: unknown) => {
+              setPreacherError(
+                error instanceof ApiError ? error.message : 'Erro ao remover pregador.',
+              );
+            });
         }}
       />
 
-      {/* Inputs ocultos para abastecer bibliotecas no Admin */}
       <input
         ref={audioInputRef}
         type="file"
@@ -535,9 +580,6 @@ interface AdminMediaListSectionProps {
   onRemove: (id: string) => void;
 }
 
-/**
- * Seção reutilizável de listagem e upload de mídias dentro do Painel Admin (DRY).
- */
 function AdminMediaListSection({
   title,
   description,

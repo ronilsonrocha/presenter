@@ -7,6 +7,7 @@ interface SelectableListProps<T> {
   selectedKey: string | number;
   getKey: (item: T) => string | number;
   renderLabel: (item: T) => ReactNode;
+  onSelect?: (item: T) => void;
   centered?: boolean;
   className?: string;
 }
@@ -22,6 +23,7 @@ export function SelectableList<T>({
   selectedKey,
   getKey,
   renderLabel,
+  onSelect,
   centered = false,
   className = '',
 }: SelectableListProps<T>) {
@@ -41,6 +43,7 @@ export function SelectableList<T>({
             <li key={key} role="option" aria-selected={isSelected}>
               <button
                 type="button"
+                onClick={() => onSelect?.(item)}
                 className={`w-full px-3 py-1.5 text-[13px] cursor-pointer flex items-center transition-colors duration-150 ${
                   centered ? 'justify-center' : 'justify-start text-left'
                 } ${

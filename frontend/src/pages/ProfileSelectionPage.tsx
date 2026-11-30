@@ -4,12 +4,21 @@ import {
   LogOut,
   Mail,
   MapPin,
+  Moon,
   Phone,
   ShieldCheck,
+  Sun,
   User,
   Users,
 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
+import {
+  authenticateProfile,
+  changeAuthenticatedPassword,
+  requestFirstAccessLink,
+  requestPasswordReset,
+} from '../api/accounts';
+import { ApiError, clearAuthTokens } from '../api/client';
 import { Button } from '../components/ui/Button';
 import { ChangePasswordForm } from '../components/ui/ChangePasswordForm';
 import { Modal } from '../components/ui/Modal';
@@ -17,17 +26,18 @@ import { Panel } from '../components/ui/Panel';
 import { PasswordField } from '../components/ui/PasswordField';
 import { ProfileAvatar } from '../components/ui/ProfileAvatar';
 import { StatusBanner } from '../components/ui/StatusBanner';
+import type { ColorSchemePreference } from '../hooks/useColorScheme';
 import type { ChurchProfile, PreacherProfile } from '../types/presenter';
-import { getPreacherInitials, verifyStoredPassword } from '../utils/preacher';
+import { getPreacherInitials } from '../utils/preacher';
 
 interface ProfileSelectionPageProps {
   church: ChurchProfile;
   preachers: readonly PreacherProfile[];
-  adminPassword: string | null;
-  onEnterAdmin: () => void;
-  onSelectPreacher: (preacher: PreacherProfile) => void;
-  onUpdateAdminPassword: (newPassword: string) => void;
-  onUpdatePreacherPassword: (preacherId: string, newPassword: string) => void;
+  colorScheme: ColorSchemePreference;
+  systemScheme: 'dark' | 'light';
+  onChangeColorScheme: (next: ColorSchemePreference) => void;
+  onEnterAdmin: () => Promise<void> | void;
+  onSelectPreacher: (preacher: PreacherProfile) => Promise<void> | void;
   onLogoutChurch: () => void;
 }
 
@@ -38,119 +48,116 @@ type PendingAuthTarget =
 type ModalViewMode =
   | 'password'
   | 'first-access-sent'
-  | 'create-password'
   | 'change-password'
   | 'forgot-confirm'
   | 'forgot-sent';
 
 /**
  * Etapa 2 do acesso: exibe à esquerda os dados da igreja conectada e na área principal
- * os perfis dos pregadores + perfil Admin com foto personalizada, detecção automática de
- * primeiro acesso por e-mail, troca de senha e redefinição individual por perfil.
+ * os perfis dos pregadores + perfil Admin autenticados via SimpleJWT no backend Django.
  */
 export function ProfileSelectionPage({
   church,
   preachers,
-  adminPassword,
+  colorScheme,
+  systemScheme,
+  onChangeColorScheme,
   onEnterAdmin,
   onSelectPreacher,
-  onUpdateAdminPassword,
-  onUpdatePreacherPassword,
   onLogoutChurch,
 }: ProfileSelectionPageProps) {
+  const effectiveScheme = colorScheme === 'system' ? systemScheme : colorScheme;
+  const isDark = effectiveScheme === 'dark';
   const [authTarget, setAuthTarget] = useState<PendingAuthTarget | null>(null);
   const [modalMode, setModalMode] = useState<ModalViewMode>('password');
   const [profilePassword, setProfilePassword] = useState('');
-  const [newLinkPassword, setNewLinkPassword] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const [statusBanner, setStatusBanner] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const targetPreacher =
     authTarget?.kind === 'preacher'
       ? (preachers.find((item) => item.id === authTarget.preacherId) ?? null)
       : null;
 
-  const isFirstAccessFlow =
-    authTarget?.kind === 'preacher' && targetPreacher !== null && !targetPreacher.hasPassword;
-
   const handleOpenAuth = (target: PendingAuthTarget) => {
     setProfilePassword('');
-    setNewLinkPassword('');
     setPasswordError('');
     setStatusBanner('');
 
     if (target.kind === 'preacher') {
       const clickedPreacher = preachers.find((item) => item.id === target.preacherId);
-      setModalMode(clickedPreacher && !clickedPreacher.hasPassword ? 'first-access-sent' : 'password');
-    } else {
-      setModalMode('password');
+      if (clickedPreacher && !clickedPreacher.hasPassword) {
+        setModalMode('first-access-sent');
+        setAuthTarget(target);
+        void requestFirstAccessLink(clickedPreacher.id).catch(() => {
+          // Mantém feedback visual amigável mesmo em caso de limite de envio
+        });
+        return;
+      }
     }
 
+    setModalMode('password');
     setAuthTarget(target);
   };
 
-  const handleConfirmProfile = (event: FormEvent<HTMLFormElement>) => {
+  const handleConfirmProfile = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const expectedPassword =
-      authTarget?.kind === 'admin' ? adminPassword : (targetPreacher?.password ?? null);
-
-    if (!verifyStoredPassword(expectedPassword, profilePassword)) {
-      setPasswordError('Senha incorreta. Tente novamente ou use Trocar/Esqueci minha senha.');
+    if (!authTarget || !profilePassword.trim()) {
+      setPasswordError('Digite a senha do perfil.');
       return;
     }
 
-    const currentTarget = authTarget;
-    const resolvedPreacher = targetPreacher;
-    setAuthTarget(null);
-    setProfilePassword('');
     setPasswordError('');
-    setStatusBanner('');
+    setIsSubmitting(true);
+    try {
+      await authenticateProfile(authTarget, profilePassword);
+      const currentTarget = authTarget;
+      const resolvedPreacher = targetPreacher;
+      setAuthTarget(null);
+      setProfilePassword('');
+      setStatusBanner('');
 
-    if (currentTarget?.kind === 'admin') {
-      onEnterAdmin();
-    } else if (resolvedPreacher) {
-      onSelectPreacher(resolvedPreacher);
+      if (currentTarget.kind === 'admin') {
+        await onEnterAdmin();
+      } else if (resolvedPreacher) {
+        await onSelectPreacher(resolvedPreacher);
+      }
+    } catch (error) {
+      setPasswordError(
+        error instanceof ApiError
+          ? error.message
+          : 'Senha incorreta. Tente novamente ou use Trocar/Esqueci minha senha.',
+      );
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const handleSavePasswordFromLink = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const trimmed = newLinkPassword.trim();
-    if (trimmed.length < 4) {
-      setPasswordError('A senha deve ter pelo menos 4 caracteres.');
+  const handleSendResetEmail = async () => {
+    if (!authTarget) {
       return;
     }
-
-    if (authTarget?.kind === 'admin') {
-      onUpdateAdminPassword(trimmed);
-    } else if (targetPreacher) {
-      onUpdatePreacherPassword(targetPreacher.id, trimmed);
+    setIsSubmitting(true);
+    try {
+      await requestPasswordReset(
+        authTarget.kind === 'admin'
+          ? { isAdmin: true }
+          : { preacherId: authTarget.preacherId },
+      );
+      setModalMode('forgot-sent');
+    } finally {
+      setIsSubmitting(false);
     }
-
-    setNewLinkPassword('');
-    setProfilePassword('');
-    setPasswordError('');
-    setStatusBanner(
-      isFirstAccessFlow
-        ? 'Senha criada com sucesso! Agora você já pode entrar normalmente no seu perfil.'
-        : 'Senha redefinida com sucesso! Entre com a sua nova senha.',
-    );
-    setModalMode('password');
   };
 
-  const recoveryEmail = targetPreacher ? targetPreacher.email : church.email;
   const activeProfileName = targetPreacher ? targetPreacher.name : 'Admin';
-  const storedPasswordForTarget =
-    authTarget?.kind === 'admin' ? adminPassword : (targetPreacher?.password ?? null);
+  const recoveryEmail = targetPreacher?.email ? targetPreacher.email : 'e-mail cadastrado deste perfil';
 
   const getModalTitle = (): string => {
     switch (modalMode) {
       case 'first-access-sent':
         return `Primeiro acesso — ${activeProfileName}`;
-      case 'create-password':
-        return isFirstAccessFlow
-          ? `Criar senha — ${activeProfileName}`
-          : `Nova senha — ${activeProfileName}`;
       case 'change-password':
         return `Trocar senha — ${activeProfileName}`;
       case 'forgot-confirm':
@@ -188,7 +195,6 @@ export function ProfileSelectionPage({
       ) : null}
 
       <div className="relative z-10 w-full max-w-6xl 2xl:max-w-7xl flex flex-col md:flex-row gap-4 xl:gap-5 min-h-120">
-        {/* Telinha lateral com nome e dados da igreja */}
         <aside className="w-full md:w-72 xl:w-80 2xl:w-88 shrink-0 flex flex-col" aria-label="Dados da igreja">
           <Panel className={`flex-1 ${panelSurfaceClass} p-5 justify-between gap-5`}>
             <div className="space-y-4">
@@ -247,19 +253,55 @@ export function ProfileSelectionPage({
           </Panel>
         </aside>
 
-        {/* Área principal com todos os perfis da igreja + card Admin */}
         <main className="flex-1 flex flex-col">
           <Panel className={`flex-1 ${panelSurfaceClass} p-6`}>
-            <div className="mb-6">
-              <h2 className="text-lg font-bold text-(--text-primary)">Selecione o seu perfil</h2>
-              <p className="text-xs text-(--text-muted) mt-1">
-                Escolha um perfil de pregador para abrir a projeção ou acesse o{' '}
-                <strong>Admin</strong> para gerenciar a igreja.
-              </p>
+            <div className="mb-6 flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-(--text-primary)">Selecione o seu perfil</h2>
+                <p className="text-xs text-(--text-muted) mt-1">
+                  Escolha um perfil de pregador para abrir a projeção ou acesse o{' '}
+                  <strong>Admin</strong> para gerenciar a igreja.
+                </p>
+              </div>
+
+              {/* Alternador rápido de tema (Dia/Sol vs Noite/Lua) acessível para todos na tela de perfis */}
+              <div
+                role="group"
+                aria-label="Tema de aparência da tela"
+                className="inline-flex items-center rounded-xl border border-(--border-subtle) bg-(--bg-control-subtle) p-0.5 shrink-0"
+              >
+                <button
+                  type="button"
+                  aria-label="Modo claro (Dia)"
+                  aria-pressed={!isDark}
+                  title="Modo claro"
+                  onClick={() => onChangeColorScheme('light')}
+                  className={`p-1.5 rounded-lg cursor-pointer transition-colors duration-150 ${
+                    !isDark
+                      ? 'bg-(--accent-primary) text-(--accent-primary-contrast) shadow-sm'
+                      : 'text-(--text-muted) hover:text-(--text-primary)'
+                  }`}
+                >
+                  <Sun className="w-4 h-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Modo escuro (Noite)"
+                  aria-pressed={isDark}
+                  title="Modo escuro"
+                  onClick={() => onChangeColorScheme('dark')}
+                  className={`p-1.5 rounded-lg cursor-pointer transition-colors duration-150 ${
+                    isDark
+                      ? 'bg-(--accent-primary) text-(--accent-primary-contrast) shadow-sm'
+                      : 'text-(--text-muted) hover:text-(--text-primary)'
+                  }`}
+                >
+                  <Moon className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3.5 xl:gap-4">
-              {/* Perfil Admin destacado (representa a igreja, sem foto) */}
               <button
                 type="button"
                 onClick={() => handleOpenAuth({ kind: 'admin' })}
@@ -276,7 +318,6 @@ export function ProfileSelectionPage({
                 </div>
               </button>
 
-              {/* Cards de todos os pregadores cadastrados na igreja */}
               {preachers.map((preacher) => (
                 <button
                   key={preacher.id}
@@ -311,7 +352,6 @@ export function ProfileSelectionPage({
         </main>
       </div>
 
-      {/* Modal de autenticação, primeiro acesso automático, troca de senha e redefinição por e-mail */}
       <Modal
         isOpen={authTarget !== null}
         onClose={() => setAuthTarget(null)}
@@ -319,7 +359,7 @@ export function ProfileSelectionPage({
         maxWidthClassName="max-w-sm"
       >
         {modalMode === 'password' ? (
-          <form method="POST" onSubmit={handleConfirmProfile} className="space-y-4">
+          <form method="POST" onSubmit={(e) => void handleConfirmProfile(e)} className="space-y-4">
             {statusBanner ? <StatusBanner message={statusBanner} /> : null}
 
             <div className="space-y-2">
@@ -369,8 +409,8 @@ export function ProfileSelectionPage({
               <Button variant="ghost" size="sm" onClick={() => setAuthTarget(null)}>
                 Cancelar
               </Button>
-              <Button type="submit" variant="accent" size="sm">
-                Entrar
+              <Button type="submit" variant="accent" size="sm" disabled={isSubmitting}>
+                {isSubmitting ? 'Verificando...' : 'Entrar'}
               </Button>
             </div>
           </form>
@@ -379,91 +419,38 @@ export function ProfileSelectionPage({
             <div className="rounded-xl border border-(--accent-primary)/30 bg-(--bg-selected)/60 p-3 flex items-start gap-2.5">
               <Mail className="w-4 h-4 text-(--accent-primary) shrink-0 mt-0.5" aria-hidden="true" />
               <div className="text-xs space-y-1">
-                <p className="font-semibold text-(--text-primary)">
-                  Primeiro acesso detectado
-                </p>
+                <p className="font-semibold text-(--text-primary)">Primeiro acesso detectado</p>
                 <p className="text-(--text-secondary) leading-relaxed">
-                  Como este perfil ainda não tem senha, enviamos automaticamente um link de criação
-                  de senha para <strong>{recoveryEmail}</strong>.
+                  Enviamos automaticamente um link de criação de senha para{' '}
+                  <strong>{recoveryEmail}</strong>.
                 </p>
               </div>
             </div>
 
             <p className="text-[11px] text-(--text-muted) leading-relaxed">
-              Ao abrir o link no seu e-mail e criar sua senha, basta voltar ao seu perfil e entrar
-              normalmente.
+              Abra o link recebido no seu e-mail (ou no console do servidor em desenvolvimento) para
+              definir sua senha pessoal com segurança.
             </p>
 
-            <div className="flex flex-col gap-2 pt-2 border-t border-(--border-subtle)">
-              <Button
-                variant="accent"
-                size="sm"
-                className="w-full"
-                onClick={() => {
-                  setPasswordError('');
-                  setNewLinkPassword('');
-                  setModalMode('create-password');
-                }}
-              >
+            <div className="flex justify-end pt-2 border-t border-(--border-subtle)">
+              <Button variant="accent" size="sm" onClick={() => setAuthTarget(null)}>
                 <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Abrir link do e-mail para criar senha</span>
-              </Button>
-              <Button variant="ghost" size="sm" className="w-full" onClick={() => setAuthTarget(null)}>
-                Fechar
+                <span>Entendi</span>
               </Button>
             </div>
           </div>
-        ) : modalMode === 'create-password' ? (
-          <form method="POST" onSubmit={handleSavePasswordFromLink} className="space-y-4">
-            <p className="text-xs text-(--text-secondary) leading-relaxed">
-              {isFirstAccessFlow
-                ? `Crie sua senha de acesso para ${activeProfileName} (${recoveryEmail}).`
-                : `Defina a nova senha para ${activeProfileName} (${recoveryEmail}).`}
-            </p>
-
-            <PasswordField
-              label="Nova senha"
-              name="created_profile_password"
-              value={newLinkPassword}
-              onChange={(value) => {
-                setNewLinkPassword(value);
-                if (passwordError) {
-                  setPasswordError('');
-                }
-              }}
-              autoComplete="new-password"
-              placeholder="Mínimo de 4 caracteres"
-              autoFocus
-              errorMessage={passwordError}
-            />
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-(--border-subtle)">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() =>
-                  setModalMode(isFirstAccessFlow ? 'first-access-sent' : 'forgot-sent')
-                }
-              >
-                Voltar
-              </Button>
-              <Button type="submit" variant="accent" size="sm">
-                Salvar senha e voltar ao perfil
-              </Button>
-            </div>
-          </form>
         ) : modalMode === 'change-password' ? (
           <ChangePasswordForm
             profileLabel={activeProfileName}
-            storedPassword={storedPasswordForTarget}
             fieldNamePrefix="modal_profile"
             submitLabel="Salvar nova senha"
-            onSavePassword={(nextPassword) => {
-              if (authTarget?.kind === 'admin') {
-                onUpdateAdminPassword(nextPassword);
-              } else if (targetPreacher) {
-                onUpdatePreacherPassword(targetPreacher.id, nextPassword);
+            onSavePassword={async (currentPwd, nextPwd, confirmPwd) => {
+              if (!authTarget) {
+                return;
               }
+              await authenticateProfile(authTarget, currentPwd);
+              await changeAuthenticatedPassword(currentPwd, nextPwd, confirmPwd);
+              clearAuthTokens();
               setProfilePassword('');
               setPasswordError('');
               setStatusBanner('Senha alterada com sucesso! Entre com sua nova senha.');
@@ -478,8 +465,7 @@ export function ProfileSelectionPage({
           <div className="space-y-4">
             <p className="text-xs text-(--text-secondary) leading-relaxed">
               Enviaremos um link exclusivo de redefinição de senha para o e-mail cadastrado deste
-              perfil, sem alterar a senha atual até a confirmação e sem interferir em outros
-              pregadores:
+              perfil, sem interferir em outros usuários:
             </p>
 
             <div className="rounded-xl border border-(--border-subtle) bg-(--bg-control-subtle) px-3 py-2.5 flex items-center gap-2">
@@ -493,9 +479,14 @@ export function ProfileSelectionPage({
               <Button variant="ghost" size="sm" onClick={() => setModalMode('password')}>
                 Voltar
               </Button>
-              <Button variant="accent" size="sm" onClick={() => setModalMode('forgot-sent')}>
+              <Button
+                variant="accent"
+                size="sm"
+                disabled={isSubmitting}
+                onClick={() => void handleSendResetEmail()}
+              >
                 <Mail className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Enviar link de redefinição</span>
+                <span>{isSubmitting ? 'Enviando...' : 'Enviar link de redefinição'}</span>
               </Button>
             </div>
           </div>
@@ -505,26 +496,13 @@ export function ProfileSelectionPage({
               title="Link enviado com sucesso"
               message={
                 <>
-                  Verifique o e-mail <strong>{recoveryEmail}</strong> para criar sua nova senha.
+                  Verifique <strong>{recoveryEmail}</strong> e acesse o link para criar sua nova senha.
                 </>
               }
             />
 
-            <div className="flex flex-col gap-2 pt-2 border-t border-(--border-subtle)">
-              <Button
-                variant="accent"
-                size="sm"
-                className="w-full"
-                onClick={() => {
-                  setPasswordError('');
-                  setNewLinkPassword('');
-                  setModalMode('create-password');
-                }}
-              >
-                <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Abrir link do e-mail para redefinir</span>
-              </Button>
-              <Button variant="ghost" size="sm" className="w-full" onClick={() => setAuthTarget(null)}>
+            <div className="flex justify-end pt-2 border-t border-(--border-subtle)">
+              <Button variant="accent" size="sm" onClick={() => setAuthTarget(null)}>
                 Fechar
               </Button>
             </div>

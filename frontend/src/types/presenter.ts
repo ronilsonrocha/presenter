@@ -35,10 +35,12 @@ export interface BibleVerseItem {
 export type BibleVersionCode = string;
 
 export interface BibleVersionOption {
+  id?: number;
   code: BibleVersionCode;
   name: string;
   source?: 'builtin' | 'downloaded' | 'custom';
   fileName?: string | null;
+  isEnabled?: boolean;
 }
 
 /**

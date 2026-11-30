@@ -101,7 +101,7 @@ class ChurchLoginView(APIView):
                 status=status.HTTP_401_UNAUTHORIZED,
             )
 
-        church_token = signing.dumps({'church_id': church.pk}, salt=CHURCH_TOKEN_SALT)
+        church_token = create_church_token(church)
         profiles = _active_preachers_for_church(church)
 
         return Response(
@@ -127,7 +127,7 @@ class ChurchSessionProfilesView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request: Request) -> Response:
-        church = _resolve_church_from_header(request)
+        church = resolve_church_from_header(request)
         profiles = _active_preachers_for_church(church)
         return Response(
             {
@@ -219,7 +219,7 @@ class RequestFirstAccessLinkView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request: Request) -> Response:
-        church = _resolve_church_from_header(request)
+        church = resolve_church_from_header(request)
         preacher_id = request.data.get('preacher_id')
         if not preacher_id:
             return Response(
@@ -265,14 +265,14 @@ class RequestPasswordResetView(APIView):
         user: User | None = None
 
         if is_admin:
-            church = _resolve_church_from_header(request)
+            church = resolve_church_from_header(request)
             user = User.objects.filter(
                 church=church,
                 role=User.Role.ADMIN,
                 is_active=True,
             ).first()
         elif preacher_id is not None:
-            church = _resolve_church_from_header(request)
+            church = resolve_church_from_header(request)
             user = User.objects.filter(pk=preacher_id, church=church, is_active=True).first()
         elif email:
             user = User.objects.filter(email__iexact=email, is_active=True).first()

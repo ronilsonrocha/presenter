@@ -37,13 +37,13 @@ function syncMetaColorScheme(preference: ColorSchemePreference): void {
  * Hook para gerenciar a preferência de tema (Escuro, Claro ou Sistema).
  * Sincroniza <meta name="color-scheme">, localStorage e eventos cross-tab (`storage`).
  */
-export function useColorScheme() {
+export function useColorScheme(forceLight = false) {
   const [preference, setPreferenceState] = useState<ColorSchemePreference>(readStoredPreference);
   const [systemScheme, setSystemScheme] = useState<'dark' | 'light'>(getSystemScheme);
 
   useEffect(() => {
-    syncMetaColorScheme(preference);
-  }, [preference]);
+    syncMetaColorScheme(forceLight ? 'light' : preference);
+  }, [preference, forceLight]);
 
   useEffect(() => {
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -66,19 +66,22 @@ export function useColorScheme() {
     return () => window.removeEventListener('storage', handleStorage);
   }, []);
 
-  const setPreference = useCallback((next: ColorSchemePreference) => {
-    setPreferenceState(next);
-    try {
-      if (next === 'system') {
-        localStorage.setItem(STORAGE_KEY, 'light dark');
-      } else {
-        localStorage.setItem(STORAGE_KEY, next);
+  const setPreference = useCallback(
+    (next: ColorSchemePreference) => {
+      setPreferenceState(next);
+      try {
+        if (next === 'system') {
+          localStorage.setItem(STORAGE_KEY, 'light dark');
+        } else {
+          localStorage.setItem(STORAGE_KEY, next);
+        }
+      } catch {
+        // Continua funcionando em memória mesmo se storage estiver bloqueado
       }
-    } catch {
-      // Continua funcionando em memória mesmo se storage estiver bloqueado
-    }
-    syncMetaColorScheme(next);
-  }, []);
+      syncMetaColorScheme(forceLight ? 'light' : next);
+    },
+    [forceLight],
+  );
 
   return {
     preference,

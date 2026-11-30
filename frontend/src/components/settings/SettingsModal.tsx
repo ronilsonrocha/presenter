@@ -1,4 +1,5 @@
 import { Monitor, Moon, Sun } from 'lucide-react';
+import { changeAuthenticatedPassword } from '../../api/accounts';
 import type { ColorSchemePreference } from '../../hooks/useColorScheme';
 import type { PreacherProfile } from '../../types/presenter';
 import { getPreacherInitials } from '../../utils/preacher';
@@ -11,7 +12,7 @@ interface SettingsModalProps {
   onClose: () => void;
   activePreacher: PreacherProfile;
   onUpdatePreacherPhoto: (preacherId: string, photoUrl: string | null) => void;
-  onUpdatePreacherPassword: (preacherId: string, newPassword: string) => void;
+  onUploadPreacherPhotoFile?: (file: File | null) => Promise<void>;
   colorScheme: ColorSchemePreference;
   systemScheme: 'dark' | 'light';
   onChangeColorScheme: (next: ColorSchemePreference) => void;
@@ -33,7 +34,7 @@ export function SettingsModal({
   onClose,
   activePreacher,
   onUpdatePreacherPhoto,
-  onUpdatePreacherPassword,
+  onUploadPreacherPhotoFile,
   colorScheme,
   systemScheme,
   onChangeColorScheme,
@@ -133,17 +134,17 @@ export function SettingsModal({
             initials={getPreacherInitials(activePreacher.firstName, activePreacher.lastName)}
             backgroundColor={activePreacher.avatarColor}
             onChangePhoto={(nextUrl) => onUpdatePreacherPhoto(activePreacher.id, nextUrl)}
+            onSelectFile={onUploadPreacherPhotoFile}
           />
 
           <div className="rounded-xl border border-(--border-subtle) bg-(--bg-control-subtle) p-3 space-y-2.5">
             <p className="text-xs font-semibold text-(--text-primary)">Trocar senha do perfil</p>
             <ChangePasswordForm
               profileLabel={activePreacher.name}
-              storedPassword={activePreacher.password}
               fieldNamePrefix="workspace_preacher"
               submitLabel="Trocar senha"
-              onSavePassword={(nextPassword) =>
-                onUpdatePreacherPassword(activePreacher.id, nextPassword)
+              onSavePassword={(currentPwd, newPwd, confirmPwd) =>
+                changeAuthenticatedPassword(currentPwd, newPwd, confirmPwd)
               }
             />
           </div>

@@ -1,4 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  createBibleHistoryEntry,
+  deleteBibleHistoryEntry,
+  fetchBibleHistory,
+} from '../api/biblia';
+import {
+  addScheduleItem,
+  clearProjectionBackgroundImage,
+  clearProjectionState,
+  connectProjectionSocket,
+  createSchedule,
+  deleteSchedule,
+  deleteScheduleItem,
+  fetchProjectionSettings,
+  fetchSchedules,
+  mapProjectionSettingsDto,
+  reorderScheduleItems,
+  saveProjectionSettings,
+  updateProjectionState,
+  updateSchedule,
+} from '../api/projecao';
 import { BibleBrowser } from '../components/bible/BibleBrowser';
 import { ImageBrowser } from '../components/image/ImageBrowser';
 import { MainTabs } from '../components/layout/MainTabs';
@@ -10,7 +31,6 @@ import { ScheduleSidebar } from '../components/schedule/ScheduleSidebar';
 import { FontEditorModal } from '../components/settings/FontEditorModal';
 import { SettingsModal } from '../components/settings/SettingsModal';
 import { VideoBrowser } from '../components/video/VideoBrowser';
-import { INITIAL_ACTIVE_VERSE } from '../data/initialMedia';
 import type { ColorSchemePreference } from '../hooks/useColorScheme';
 import {
   DEFAULT_BIBLE_BACKGROUND,
@@ -32,13 +52,6 @@ import {
   type VideoItem,
   type WorkspaceTabId,
 } from '../types/presenter';
-
-const INITIAL_SCHEDULE: SchedulePlan = {
-  id: 'schedule-initial',
-  name: 'Culto de Domingo',
-  date: null,
-  items: [],
-};
 
 interface PendingScheduleDraft {
   kind: ScheduleItemKind;
@@ -62,21 +75,25 @@ interface PresenterWorkspaceProps {
   ) => void;
   onVideosChange: (updater: (prev: readonly VideoItem[]) => readonly VideoItem[]) => void;
   onTracksChange: (updater: (prev: readonly MusicTrackItem[]) => readonly MusicTrackItem[]) => void;
+  onUploadImages?: (files: FileList, folderName: string) => Promise<void>;
+  onUploadPresentations?: (files: FileList) => Promise<void>;
+  onUploadVideos?: (files: FileList) => Promise<void>;
+  onUploadTracks?: (files: FileList) => Promise<void>;
+  onDeleteImage?: (id: string) => Promise<void>;
+  onDeletePresentation?: (id: string) => Promise<void>;
+  onDeleteVideo?: (id: string) => Promise<void>;
+  onDeleteTrack?: (id: string) => Promise<void>;
   onUpdatePreacherPhoto: (preacherId: string, photoUrl: string | null) => void;
-  onUpdatePreacherPassword: (preacherId: string, newPassword: string) => void;
+  onUploadPreacherPhotoFile?: (file: File | null) => Promise<void>;
   onSwitchProfile: () => void;
   colorScheme: ColorSchemePreference;
   systemScheme: 'dark' | 'light';
   onChangeColorScheme: (next: ColorSchemePreference) => void;
 }
 
-function createScheduleItemId(kind: ScheduleItemKind, targetId: string): string {
-  return `${kind}-${targetId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-}
-
 /**
  * Tela principal do operador no PC (Church Presenter / Home após login).
- * Recebe as bibliotecas compartilhadas da igreja e gerencia roteiros, reprodução contínua e projeção.
+ * Sincroniza Bíblia, Mídias, Roteiros, Ajustes de Exibição e WebSocket com o backend Django.
  */
 export function PresenterWorkspace({
   activePreacher,
@@ -89,8 +106,16 @@ export function PresenterWorkspace({
   onPresentationsChange,
   onVideosChange,
   onTracksChange,
+  onUploadImages,
+  onUploadPresentations,
+  onUploadVideos,
+  onUploadTracks,
+  onDeleteImage,
+  onDeletePresentation,
+  onDeleteVideo,
+  onDeleteTrack,
   onUpdatePreacherPhoto,
-  onUpdatePreacherPassword,
+  onUploadPreacherPhotoFile,
   onSwitchProfile,
   colorScheme,
   systemScheme,
@@ -115,16 +140,16 @@ export function PresenterWorkspace({
   );
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(videos[0]?.id ?? null);
 
-  const [schedules, setSchedules] = useState<readonly SchedulePlan[]>([INITIAL_SCHEDULE]);
-  const [activeScheduleId, setActiveScheduleId] = useState<string | null>(INITIAL_SCHEDULE.id);
+  const [schedules, setSchedules] = useState<readonly SchedulePlan[]>([]);
+  const [activeScheduleId, setActiveScheduleId] = useState<string | null>(null);
   const [activeScheduleItemId, setActiveScheduleItemId] = useState<string | null>(null);
   const [pendingDraft, setPendingDraft] = useState<PendingScheduleDraft | null>(null);
 
   const [projectedContent, setProjectedContent] = useState<ProjectedContent | null>(null);
   const [isProjectionCleared, setIsProjectionCleared] = useState(false);
-  const [activeVerse, setActiveVerse] = useState<BibleHistoryEntry>(INITIAL_ACTIVE_VERSE);
+  const [activeVerse, setActiveVerse] = useState<BibleHistoryEntry | null>(null);
   const [bibleVersion, setBibleVersion] = useState<BibleVersionCode>(
-    availableBibleVersions[0]?.code ?? INITIAL_ACTIVE_VERSE.version,
+    availableBibleVersions[0]?.code ?? '',
   );
   const [bibleHistory, setBibleHistory] = useState<readonly BibleHistoryEntry[]>([]);
 
@@ -142,7 +167,65 @@ export function PresenterWorkspace({
     [tracks, activeTrackId],
   );
 
-  // Mantém áudio contínuo independente da aba aberta no momento
+  // Hidrata configurações de projeção, roteiros e histórico bíblico ao abrir o workspace
+  useEffect(() => {
+    let active = true;
+
+    void Promise.allSettled([
+      fetchProjectionSettings(),
+      fetchSchedules(),
+      fetchBibleHistory(),
+    ]).then(([settingsRes, schedulesRes, historyRes]) => {
+      if (!active) {
+        return;
+      }
+      if (settingsRes.status === 'fulfilled') {
+        setFontSettings(settingsRes.value.fontSettings);
+        setDefaultBackground(settingsRes.value.defaultBackground);
+        setBibleBackground(settingsRes.value.bibleBackground);
+      }
+      if (schedulesRes.status === 'fulfilled') {
+        setSchedules(schedulesRes.value);
+        setActiveScheduleId((prev) => prev ?? schedulesRes.value[0]?.id ?? null);
+      }
+      if (historyRes.status === 'fulfilled') {
+        setBibleHistory(historyRes.value);
+      }
+    });
+
+    const socket = connectProjectionSocket((snapshot) => {
+      if (!active) {
+        return;
+      }
+      const mapped = mapProjectionSettingsDto(snapshot.settings);
+      setFontSettings(mapped.fontSettings);
+      setDefaultBackground(mapped.defaultBackground);
+      setBibleBackground(mapped.bibleBackground);
+
+      setIsProjectionCleared(snapshot.state.is_cleared);
+      if (snapshot.state.is_cleared || snapshot.state.content_kind === 'none') {
+        setProjectedContent(null);
+      } else if (snapshot.state.content_kind === 'bible') {
+        const payload = snapshot.state.active_payload;
+        if (typeof payload.reference === 'string' && typeof payload.text === 'string') {
+          setProjectedContent(null);
+          setActiveVerse({
+            id: String(payload.id ?? payload.reference),
+            reference: payload.reference,
+            version: String(payload.version ?? effectiveBibleVersion),
+            verseNumber: Number(payload.verseNumber ?? 1),
+            text: payload.text,
+          });
+        }
+      }
+    });
+
+    return () => {
+      active = false;
+      socket?.close();
+    };
+  }, [effectiveBibleVersion]);
+
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) {
@@ -170,21 +253,71 @@ export function PresenterWorkspace({
     }
   }, [activeTrack, isMusicPlaying]);
 
+  const handlePersistDisplaySettings = (
+    nextFont: ProjectionFontSettings,
+    nextDefaultBg: ProjectionBackground,
+    nextBibleBg: ProjectionBackground,
+    files?: { defaultBgFile?: File | null; bibleBgFile?: File | null },
+  ) => {
+    setFontSettings(nextFont);
+    setDefaultBackground(nextDefaultBg);
+    setBibleBackground(nextBibleBg);
+
+    if (files?.defaultBgFile === null) {
+      void clearProjectionBackgroundImage('default')
+        .then((mapped) => {
+          setDefaultBackground(mapped.defaultBackground);
+        })
+        .catch(() => {});
+      return;
+    }
+    if (files?.bibleBgFile === null) {
+      void clearProjectionBackgroundImage('bible')
+        .then((mapped) => {
+          setBibleBackground(mapped.bibleBackground);
+        })
+        .catch(() => {});
+      return;
+    }
+
+    void saveProjectionSettings(nextFont, nextDefaultBg, nextBibleBg, files)
+      .then((mapped) => {
+        setFontSettings(mapped.fontSettings);
+        setDefaultBackground(mapped.defaultBackground);
+        setBibleBackground(mapped.bibleBackground);
+      })
+      .catch(() => {
+        // Mantém estado local responsivo em caso de erro de rede momentâneo
+      });
+  };
+
   const handleResetDisplaySettings = () => {
-    setFontSettings(DEFAULT_PROJECTION_FONT_SETTINGS);
-    setDefaultBackground(DEFAULT_IDLE_BACKGROUND);
-    setBibleBackground(DEFAULT_BIBLE_BACKGROUND);
+    handlePersistDisplaySettings(
+      DEFAULT_PROJECTION_FONT_SETTINGS,
+      DEFAULT_IDLE_BACKGROUND,
+      DEFAULT_BIBLE_BACKGROUND,
+    );
   };
 
   const handleProjectContent = (content: ProjectedContent) => {
     setIsProjectionCleared(false);
     setProjectedContent(content);
+    void updateProjectionState({
+      isCleared: false,
+      contentKind: content.kind,
+      activePayload: {
+        id: content.item.id,
+        title: content.item.title,
+        fileUrl: content.item.fileUrl,
+      },
+    }).catch(() => {});
   };
 
   const handleClearProjection = () => {
     setProjectedContent(null);
     setIsProjectionCleared(true);
     setActiveScheduleItemId(null);
+    void clearProjectionState().catch(() => {});
   };
 
   const cleanupDeletedReference = (kind: ScheduleItemKind, targetId: string) => {
@@ -201,13 +334,47 @@ export function PresenterWorkspace({
     }
   };
 
-  const handleProjectVerse = (entry: BibleHistoryEntry, recordHistory: boolean) => {
+  const handleProjectVerse = (
+    entry: BibleHistoryEntry,
+    recordHistory: boolean,
+    meta?: { bookId: number; chapter: number },
+  ) => {
     setActiveVerse(entry);
-    if (recordHistory) {
-      setBibleHistory((prev) => [entry, ...prev.filter((item) => item.id !== entry.id)]);
-    }
     setProjectedContent(null);
     setIsProjectionCleared(false);
+
+    void updateProjectionState({
+      isCleared: false,
+      contentKind: 'bible',
+      activePayload: {
+        id: entry.id,
+        reference: entry.reference,
+        version: entry.version,
+        verseNumber: entry.verseNumber,
+        text: entry.text,
+      },
+    }).catch(() => {});
+
+    if (recordHistory) {
+      if (meta?.bookId) {
+        void createBibleHistoryEntry({
+          versionCode: entry.version,
+          bookId: meta.bookId,
+          chapter: meta.chapter,
+          verseNumber: entry.verseNumber,
+          reference: entry.reference,
+          text: entry.text,
+        })
+          .then((saved) => {
+            setBibleHistory((prev) => [saved, ...prev.filter((item) => item.id !== saved.id)]);
+          })
+          .catch(() => {
+            setBibleHistory((prev) => [entry, ...prev.filter((item) => item.id !== entry.id)]);
+          });
+      } else {
+        setBibleHistory((prev) => [entry, ...prev.filter((item) => item.id !== entry.id)]);
+      }
+    }
   };
 
   const handleSelectTrack = (track: MusicTrackItem) => {
@@ -251,70 +418,83 @@ export function PresenterWorkspace({
       setActiveTrackId(null);
     }
     cleanupDeletedReference('music', trackId);
+    if (onDeleteTrack) {
+      void onDeleteTrack(trackId);
+    }
   };
-
-  const buildScheduleItem = (draft: PendingScheduleDraft): ScheduleItem => ({
-    id: createScheduleItemId(draft.kind, draft.targetId),
-    kind: draft.kind,
-    targetId: draft.targetId,
-    title: draft.title,
-    subtitle: draft.subtitle,
-    bibleVersion: draft.bibleVersion,
-    bibleVerseNumber: draft.bibleVerseNumber,
-  });
 
   const handleConfirmScheduleTarget = (scheduleId: string) => {
     if (!pendingDraft) {
       return;
     }
-    const newItem = buildScheduleItem(pendingDraft);
-    setSchedules((prev) =>
-      prev.map((schedule) =>
-        schedule.id === scheduleId
-          ? { ...schedule, items: [...schedule.items, newItem] }
-          : schedule,
-      ),
-    );
-    setActiveScheduleId(scheduleId);
+    const draft = pendingDraft;
     setPendingDraft(null);
+    setActiveScheduleId(scheduleId);
+
+    void addScheduleItem(scheduleId, draft)
+      .then((createdItem) => {
+        setSchedules((prev) =>
+          prev.map((schedule) =>
+            schedule.id === scheduleId
+              ? { ...schedule, items: [...schedule.items, createdItem] }
+              : schedule,
+          ),
+        );
+      })
+      .catch(() => {});
   };
 
   const handleCreateScheduleAndAdd = (name: string, date: string | null) => {
     if (!pendingDraft) {
       return;
     }
-    const newId = `schedule-${Date.now()}`;
-    const newItem = buildScheduleItem(pendingDraft);
-    setSchedules((prev) => [...prev, { id: newId, name, date, items: [newItem] }]);
-    setActiveScheduleId(newId);
-    setActiveScheduleItemId(null);
+    const draft = pendingDraft;
     setPendingDraft(null);
+
+    void createSchedule(name, date)
+      .then(async (createdSchedule) => {
+        const createdItem = await addScheduleItem(createdSchedule.id, draft);
+        const fullSchedule = { ...createdSchedule, items: [createdItem] };
+        setSchedules((prev) => [...prev, fullSchedule]);
+        setActiveScheduleId(createdSchedule.id);
+        setActiveScheduleItemId(null);
+      })
+      .catch(() => {});
   };
 
   const handleCreateSchedule = (name: string, date: string | null) => {
-    const newId = `schedule-${Date.now()}`;
-    setSchedules((prev) => [...prev, { id: newId, name, date, items: [] }]);
-    setActiveScheduleId(newId);
-    setActiveScheduleItemId(null);
+    void createSchedule(name, date)
+      .then((created) => {
+        setSchedules((prev) => [...prev, created]);
+        setActiveScheduleId(created.id);
+        setActiveScheduleItemId(null);
+      })
+      .catch(() => {});
   };
 
   const handleUpdateSchedule = (scheduleId: string, name: string, date: string | null) => {
-    setSchedules((prev) =>
-      prev.map((schedule) =>
-        schedule.id === scheduleId ? { ...schedule, name, date } : schedule,
-      ),
-    );
+    void updateSchedule(scheduleId, name, date)
+      .then((updated) => {
+        setSchedules((prev) =>
+          prev.map((schedule) => (schedule.id === scheduleId ? updated : schedule)),
+        );
+      })
+      .catch(() => {});
   };
 
   const handleDeleteSchedule = (scheduleId: string) => {
-    setSchedules((prev) => {
-      const remaining = prev.filter((schedule) => schedule.id !== scheduleId);
-      if (activeScheduleId === scheduleId) {
-        setActiveScheduleId(remaining[0]?.id ?? null);
-        setActiveScheduleItemId(null);
-      }
-      return remaining;
-    });
+    void deleteSchedule(scheduleId)
+      .then(() => {
+        setSchedules((prev) => {
+          const remaining = prev.filter((schedule) => schedule.id !== scheduleId);
+          if (activeScheduleId === scheduleId) {
+            setActiveScheduleId(remaining[0]?.id ?? null);
+            setActiveScheduleItemId(null);
+          }
+          return remaining;
+        });
+      })
+      .catch(() => {});
   };
 
   const handleSelectScheduleItem = (scheduleItem: ScheduleItem) => {
@@ -371,7 +551,7 @@ export function PresenterWorkspace({
             verseNumber: verseNum,
             text: scheduleItem.subtitle ?? '',
           },
-          true,
+          false,
         );
         break;
       }
@@ -379,22 +559,29 @@ export function PresenterWorkspace({
   };
 
   const handleMoveScheduleItem = (itemId: string, direction: -1 | 1) => {
+    if (!activeScheduleId) {
+      return;
+    }
+    const targetSchedule = schedules.find((s) => s.id === activeScheduleId);
+    if (!targetSchedule) {
+      return;
+    }
+    const index = targetSchedule.items.findIndex((item) => item.id === itemId);
+    const nextIndex = index + direction;
+    if (index === -1 || nextIndex < 0 || nextIndex >= targetSchedule.items.length) {
+      return;
+    }
+    const reordered = [...targetSchedule.items];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(nextIndex, 0, moved);
+
     setSchedules((prev) =>
-      prev.map((schedule) => {
-        if (schedule.id !== activeScheduleId) {
-          return schedule;
-        }
-        const index = schedule.items.findIndex((item) => item.id === itemId);
-        const nextIndex = index + direction;
-        if (index === -1 || nextIndex < 0 || nextIndex >= schedule.items.length) {
-          return schedule;
-        }
-        const copy = [...schedule.items];
-        const [moved] = copy.splice(index, 1);
-        copy.splice(nextIndex, 0, moved);
-        return { ...schedule, items: copy };
-      }),
+      prev.map((s) => (s.id === activeScheduleId ? { ...s, items: reordered } : s)),
     );
+    void reorderScheduleItems(
+      activeScheduleId,
+      reordered.map((item) => item.id),
+    ).catch(() => {});
   };
 
   const handleRemoveScheduleItem = (itemId: string) => {
@@ -408,6 +595,7 @@ export function PresenterWorkspace({
           : schedule,
       ),
     );
+    void deleteScheduleItem(itemId).catch(() => {});
   };
 
   return (
@@ -461,7 +649,7 @@ export function PresenterWorkspace({
 
           {activeTab === 'biblia' && (
             <BibleBrowser
-              selectedVerseNumber={activeVerse.verseNumber}
+              selectedVerseNumber={activeVerse?.verseNumber ?? 0}
               selectedVersion={effectiveBibleVersion}
               availableVersions={availableBibleVersions}
               history={bibleHistory}
@@ -477,9 +665,10 @@ export function PresenterWorkspace({
                   bibleVerseNumber: entry.verseNumber,
                 })
               }
-              onRemoveHistoryItem={(entryId) =>
-                setBibleHistory((prev) => prev.filter((item) => item.id !== entryId))
-              }
+              onRemoveHistoryItem={(entryId) => {
+                setBibleHistory((prev) => prev.filter((item) => item.id !== entryId));
+                void deleteBibleHistoryEntry(entryId).catch(() => {});
+              }}
             />
           )}
           {activeTab === 'musicas' && (
@@ -489,6 +678,7 @@ export function PresenterWorkspace({
               isPlaying={isMusicPlaying}
               currentTimeSeconds={musicCurrentTime}
               onTracksChange={onTracksChange}
+              onUploadTracks={onUploadTracks}
               onSelectTrack={handleSelectTrack}
               onTogglePlay={() => setIsMusicPlaying((prev) => !prev)}
               onStop={handleStopMusic}
@@ -512,6 +702,7 @@ export function PresenterWorkspace({
               onSelectImageId={setSelectedImageId}
               onSelectFolder={setSelectedImageFolder}
               onImagesChange={onImagesChange}
+              onUploadImages={onUploadImages}
               onProjectImage={(item) => handleProjectContent({ kind: 'image', item })}
               onAddToSchedule={(item) =>
                 setPendingDraft({
@@ -521,7 +712,12 @@ export function PresenterWorkspace({
                   subtitle: item.folder,
                 })
               }
-              onImageRemoved={(imageId) => cleanupDeletedReference('image', imageId)}
+              onImageRemoved={(imageId) => {
+                cleanupDeletedReference('image', imageId);
+                if (onDeleteImage) {
+                  void onDeleteImage(imageId);
+                }
+              }}
             />
           )}
           {activeTab === 'apresentacao' && (
@@ -530,6 +726,7 @@ export function PresenterWorkspace({
               selectedPresentationId={selectedPresentationId}
               onSelectPresentationId={setSelectedPresentationId}
               onPresentationsChange={onPresentationsChange}
+              onUploadPresentations={onUploadPresentations}
               onProjectPresentation={(item) =>
                 handleProjectContent({ kind: 'presentation', item })
               }
@@ -541,9 +738,12 @@ export function PresenterWorkspace({
                   subtitle: 'PDF',
                 })
               }
-              onPresentationRemoved={(presentationId) =>
-                cleanupDeletedReference('presentation', presentationId)
-              }
+              onPresentationRemoved={(presentationId) => {
+                cleanupDeletedReference('presentation', presentationId);
+                if (onDeletePresentation) {
+                  void onDeletePresentation(presentationId);
+                }
+              }}
             />
           )}
           {activeTab === 'videos' && (
@@ -552,6 +752,7 @@ export function PresenterWorkspace({
               selectedVideoId={selectedVideoId}
               onSelectVideoId={setSelectedVideoId}
               onVideosChange={onVideosChange}
+              onUploadVideos={onUploadVideos}
               onProjectVideo={(item) => handleProjectContent({ kind: 'video', item })}
               onAddToSchedule={(item) =>
                 setPendingDraft({
@@ -561,7 +762,12 @@ export function PresenterWorkspace({
                   subtitle: 'Vídeo',
                 })
               }
-              onVideoRemoved={(videoId) => cleanupDeletedReference('video', videoId)}
+              onVideoRemoved={(videoId) => {
+                cleanupDeletedReference('video', videoId);
+                if (onDeleteVideo) {
+                  void onDeleteVideo(videoId);
+                }
+              }}
             />
           )}
         </section>
@@ -570,8 +776,10 @@ export function PresenterWorkspace({
           fontSettings={fontSettings}
           defaultBackground={defaultBackground}
           bibleBackground={bibleBackground}
-          activeVerseText={activeVerse.text}
-          activeVerseReference={`${activeVerse.reference} (${activeVerse.version})`}
+          activeVerseText={activeVerse?.text ?? ''}
+          activeVerseReference={
+            activeVerse ? `${activeVerse.reference} (${activeVerse.version})` : ''
+          }
           projectedContent={projectedContent}
           isProjectionCleared={isProjectionCleared}
           onClearProjection={handleClearProjection}
@@ -592,7 +800,7 @@ export function PresenterWorkspace({
         onClose={() => setIsSettingsOpen(false)}
         activePreacher={activePreacher}
         onUpdatePreacherPhoto={onUpdatePreacherPhoto}
-        onUpdatePreacherPassword={onUpdatePreacherPassword}
+        onUploadPreacherPhotoFile={onUploadPreacherPhotoFile}
         colorScheme={colorScheme}
         systemScheme={systemScheme}
         onChangeColorScheme={onChangeColorScheme}
@@ -604,14 +812,19 @@ export function PresenterWorkspace({
         fontSettings={fontSettings}
         defaultBackground={defaultBackground}
         bibleBackground={bibleBackground}
-        onChangeFont={setFontSettings}
-        onChangeDefaultBackground={setDefaultBackground}
-        onChangeBibleBackground={setBibleBackground}
+        onChangeFont={(next) =>
+          handlePersistDisplaySettings(next, defaultBackground, bibleBackground)
+        }
+        onChangeDefaultBackground={(next, file) =>
+          handlePersistDisplaySettings(fontSettings, next, bibleBackground, { defaultBgFile: file })
+        }
+        onChangeBibleBackground={(next, file) =>
+          handlePersistDisplaySettings(fontSettings, defaultBackground, next, { bibleBgFile: file })
+        }
         onResetAll={handleResetDisplaySettings}
       />
     </div>
   );
 }
 
-// Re-exporta PreacherProfile apenas se outro consumidor precisar sem quebrar imports existentes
 export type { PreacherProfile };

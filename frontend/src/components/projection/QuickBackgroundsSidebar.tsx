@@ -161,6 +161,7 @@ export function QuickBackgroundsSidebar({
               <ProjectionPreviewCanvas
                 fontSettings={fontSettings}
                 background={bibleBackground}
+                showText={Boolean(activeVerseText)}
                 verseText={activeVerseText}
                 referenceLabel={activeVerseReference}
               />

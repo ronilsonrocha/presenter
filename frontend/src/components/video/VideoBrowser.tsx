@@ -29,6 +29,7 @@ interface VideoBrowserProps {
   selectedVideoId?: string | null;
   onSelectVideoId?: (id: string | null) => void;
   onVideosChange: (updater: (prev: readonly VideoItem[]) => readonly VideoItem[]) => void;
+  onUploadVideos?: (files: FileList) => Promise<void>;
   onProjectVideo: (video: VideoItem) => void;
   onAddToSchedule: (video: VideoItem) => void;
   onVideoRemoved: (videoId: string) => void;
@@ -44,6 +45,7 @@ export function VideoBrowser({
   selectedVideoId: controlledSelectedId,
   onSelectVideoId,
   onVideosChange,
+  onUploadVideos,
   onProjectVideo,
   onAddToSchedule,
   onVideoRemoved,
@@ -143,10 +145,13 @@ export function VideoBrowser({
       return;
     }
 
-    const addedVideos = Array.from(files).map(createVideoFromFile);
-
-    onVideosChange((prev) => [...addedVideos, ...prev]);
-    setSelectedVideoId(addedVideos[0].id);
+    if (onUploadVideos) {
+      void onUploadVideos(files);
+    } else {
+      const addedVideos = Array.from(files).map(createVideoFromFile);
+      onVideosChange((prev) => [...addedVideos, ...prev]);
+      setSelectedVideoId(addedVideos[0].id);
+    }
     setIsPlaying(false);
     setCurrentTimeSeconds(0);
     event.target.value = '';
