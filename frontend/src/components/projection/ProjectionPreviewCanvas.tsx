@@ -67,7 +67,7 @@ export function ProjectionPreviewCanvas({
           }}
         >
           <p
-            className="leading-snug break-words"
+            className="leading-snug wrap-break-word"
             style={{
               fontSize: `${fontSettings.fontSizeScale}cqw`,
               fontWeight: fontSettings.isBold ? 700 : 400,

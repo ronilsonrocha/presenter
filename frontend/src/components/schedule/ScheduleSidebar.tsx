@@ -73,7 +73,10 @@ export function ScheduleSidebar({
   const items = activeSchedule?.items ?? [];
 
   return (
-    <aside className="w-64 shrink-0 flex flex-col min-h-0" aria-label="Roteiro do culto">
+    <aside
+      className="w-52 lg:w-60 xl:w-68 2xl:w-80 shrink-0 flex flex-col min-h-0"
+      aria-label="Roteiro do culto"
+    >
       <Panel className="flex-1 bg-(--bg-panel)">
         {/* Cabeçalho com título e botão Novo */}
         <div className="px-3 py-2 border-b border-(--border-subtle) flex items-center justify-between gap-2 shrink-0">
@@ -89,7 +92,7 @@ export function ScheduleSidebar({
         </div>
 
         {/* Lista visível dos roteiros criados */}
-        <div className="border-b border-(--border-subtle) max-h-40 overflow-y-auto custom-scrollbar p-1.5 space-y-1 shrink-0">
+        <div className="border-b border-(--border-subtle) max-h-32 xl:max-h-40 2xl:max-h-52 overflow-y-auto custom-scrollbar p-1.5 space-y-1 shrink-0">
           {schedules.length > 0 ? (
             <ul className="space-y-1" role="listbox" aria-label="Roteiros criados">
               {schedules.map((schedule) => {

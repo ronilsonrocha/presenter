@@ -206,7 +206,7 @@ export function MediaGalleryBrowser<T extends BaseMediaItem>({
       <Panel className="bg-(--bg-panel) p-2.5 shrink-0">
         {selectedItem ? (
           <div className="flex items-center gap-3 flex-wrap sm:flex-nowrap">
-            <div className="w-48 aspect-video rounded-lg overflow-hidden border border-(--border-strong) bg-(--bg-input) shrink-0 relative flex items-center justify-center">
+            <div className="w-40 xl:w-48 2xl:w-64 aspect-video rounded-lg overflow-hidden border border-(--border-strong) bg-(--bg-input) shrink-0 relative flex items-center justify-center">
               {renderPreview(selectedItem)}
             </div>
 
@@ -308,7 +308,7 @@ export function MediaGalleryBrowser<T extends BaseMediaItem>({
                 role="listbox"
                 aria-label={listTitle}
                 onKeyDown={handleGridKeyDown}
-                className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5"
+                className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] 2xl:grid-cols-[repeat(auto-fill,minmax(195px,1fr))] gap-2.5"
               >
                 {filteredItems.map((item) => (
                   <MediaCard

@@ -30,9 +30,75 @@ export interface BibleVerseItem {
 }
 
 /**
- * Versões bíblicas disponíveis para leitura e registro no Roteiro.
+ * Código identificador de uma versão bíblica (padrão, baixada ou personalizada).
  */
-export type BibleVersionCode = 'ACF' | 'ARA' | 'NVI' | 'NVT' | 'NTLH';
+export type BibleVersionCode = string;
+
+export interface BibleVersionOption {
+  code: BibleVersionCode;
+  name: string;
+  source?: 'builtin' | 'downloaded' | 'custom';
+  fileName?: string | null;
+}
+
+/**
+ * Telas principais do fluxo SaaS (Login da Igreja -> Perfis -> Admin ou Projeção).
+ */
+export type AppScreen = 'church-login' | 'profiles' | 'admin' | 'workspace';
+
+/**
+ * Dados cadastrais da igreja conectada.
+ */
+export interface ChurchProfile {
+  name: string;
+  email: string;
+  street: string;
+  number: string;
+  referencePoint: string;
+  city: string;
+  phone: string;
+  pastorLead: string;
+  planLabel: string;
+  backgroundImageUrl: string | null;
+}
+
+export type PreacherGender = 'Masculino' | 'Feminino';
+
+/**
+ * Endereço residencial completo do pregador.
+ */
+export interface PreacherAddress {
+  street: string;
+  number: string;
+  neighborhood: string;
+  postalCode: string;
+  city: string;
+  state: string;
+  country: string;
+  referencePoint: string;
+}
+
+/**
+ * Perfil de um pregador/operador pertencente à igreja.
+ */
+export interface PreacherProfile {
+  id: string;
+  firstName: string;
+  lastName: string;
+  name: string;
+  email: string;
+  roleLabel: string;
+  gender: PreacherGender;
+  age: number | null;
+  phone: string;
+  address: PreacherAddress;
+  avatarColor: string;
+  photoUrl: string | null;
+  /** False até o pregador criar sua própria senha no 1º acesso via link por e-mail */
+  hasPassword: boolean;
+  /** Null para contas demo ainda sem senha explícita ou aguardando 1º acesso */
+  password: string | null;
+}
 
 /**
  * Representa um versículo registrado no histórico recente de leitura/projeção.

@@ -35,7 +35,7 @@ export function QuickBackgroundsSidebar({
 }: QuickBackgroundsSidebarProps) {
   return (
     <aside
-      className="w-72 shrink-0 flex flex-col min-h-0"
+      className="w-56 lg:w-64 xl:w-76 2xl:w-96 shrink-0 flex flex-col min-h-0"
       aria-label="Controles de projeção e visualização"
     >
       <Panel className="flex-1 bg-(--bg-panel)">

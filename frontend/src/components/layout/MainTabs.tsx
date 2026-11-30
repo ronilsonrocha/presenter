@@ -1,14 +1,17 @@
 import {
   BookOpen,
   Image as ImageIcon,
+  LogOut,
   Music,
   PlaySquare,
   Settings,
   SlidersHorizontal,
   Video,
 } from 'lucide-react';
-import type { WorkspaceTab, WorkspaceTabId } from '../../types/presenter';
-import { IconButton } from '../ui/Button';
+import type { PreacherProfile, WorkspaceTab, WorkspaceTabId } from '../../types/presenter';
+import { getPreacherInitials } from '../../utils/preacher';
+import { Button, IconButton } from '../ui/Button';
+import { ProfileAvatar } from '../ui/ProfileAvatar';
 
 const WORKSPACE_TABS: readonly WorkspaceTab[] = [
   { id: 'biblia', label: 'Bíblia', icon: BookOpen },
@@ -20,6 +23,8 @@ const WORKSPACE_TABS: readonly WorkspaceTab[] = [
 
 interface MainTabsProps {
   activeTab: WorkspaceTabId;
+  activePreacher?: PreacherProfile;
+  onSwitchProfile?: () => void;
   onSelectTab: (tab: WorkspaceTabId) => void;
   onOpenDisplaySettings: () => void;
   onOpenSettings: () => void;
@@ -32,6 +37,8 @@ interface MainTabsProps {
  */
 export function MainTabs({
   activeTab,
+  activePreacher,
+  onSwitchProfile,
   onSelectTab,
   onOpenDisplaySettings,
   onOpenSettings,
@@ -75,8 +82,32 @@ export function MainTabs({
         </div>
       </div>
 
-      {/* Utilitários globais de exibição e configurações */}
+      {/* Perfil conectado + utilitários globais de exibição e configurações */}
       <div className="flex items-center gap-1 shrink-0 pb-1">
+        {activePreacher && onSwitchProfile ? (
+          <>
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={onOpenSettings}
+              title="Meu perfil: alterar foto ou senha"
+              className="text-[11px] text-(--text-secondary) gap-1.5"
+            >
+              <ProfileAvatar
+                photoUrl={activePreacher.photoUrl}
+                alt={activePreacher.name}
+                initials={getPreacherInitials(activePreacher.firstName, activePreacher.lastName)}
+                backgroundColor={activePreacher.avatarColor}
+                className="w-5 h-5 rounded-md text-[9px]"
+              />
+              <span className="max-w-28 xl:max-w-44 truncate">{activePreacher.name}</span>
+            </Button>
+            <IconButton label="Trocar perfil de pregador" onClick={onSwitchProfile}>
+              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+            </IconButton>
+          </>
+        ) : null}
+
         <IconButton label="Ajustes de exibição" onClick={onOpenDisplaySettings}>
           <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
         </IconButton>

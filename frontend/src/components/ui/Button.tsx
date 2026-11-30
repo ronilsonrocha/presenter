@@ -1,9 +1,10 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 
 type ButtonVariant = 'default' | 'primary' | 'accent' | 'success' | 'live' | 'ghost' | 'danger';
 type ButtonSize = 'xs' | 'sm' | 'md';
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  ref?: Ref<HTMLButtonElement>;
   variant?: ButtonVariant;
   size?: ButtonSize;
   children: ReactNode;
@@ -40,6 +41,7 @@ const MOTION_CLASSES =
  * Estende ButtonHTMLAttributes para aceitar nativamente type, aria-label, disabled, etc., sem usar `any`.
  */
 export function Button({
+  ref,
   variant = 'default',
   size = 'sm',
   type = 'button',
@@ -49,6 +51,7 @@ export function Button({
 }: ButtonProps) {
   return (
     <button
+      ref={ref}
       type={type}
       className={`inline-flex items-center justify-center gap-1.5 cursor-pointer select-none ${MOTION_CLASSES} ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`.trim()}
       {...rest}

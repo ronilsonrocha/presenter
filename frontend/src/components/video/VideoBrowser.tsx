@@ -176,7 +176,7 @@ export function VideoBrowser({
       <Panel className="bg-(--bg-panel) p-2.5 shrink-0">
         {selectedVideo ? (
           <div className="flex items-center gap-3 flex-wrap sm:flex-nowrap">
-            <div className="w-44 aspect-video rounded-lg overflow-hidden border border-(--border-strong) bg-black shrink-0 relative flex items-center justify-center">
+            <div className="w-40 xl:w-48 2xl:w-64 aspect-video rounded-lg overflow-hidden border border-(--border-strong) bg-black shrink-0 relative flex items-center justify-center">
               {selectedVideo.fileUrl ? (
                 <video
                   ref={previewVideoRef}
@@ -340,7 +340,7 @@ export function VideoBrowser({
 
         <div className="flex-1 overflow-y-auto custom-scrollbar p-2.5">
           {filteredVideos.length > 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] 2xl:grid-cols-[repeat(auto-fill,minmax(195px,1fr))] gap-2.5">
               {filteredVideos.map((video) => (
                 <MediaCard
                   key={video.id}

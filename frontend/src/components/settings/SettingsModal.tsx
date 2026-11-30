@@ -1,10 +1,17 @@
 import { Monitor, Moon, Sun } from 'lucide-react';
 import type { ColorSchemePreference } from '../../hooks/useColorScheme';
+import type { PreacherProfile } from '../../types/presenter';
+import { getPreacherInitials } from '../../utils/preacher';
+import { AvatarPhotoField } from '../ui/AvatarPhotoField';
+import { ChangePasswordForm } from '../ui/ChangePasswordForm';
 import { Modal } from '../ui/Modal';
 
 interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  activePreacher: PreacherProfile;
+  onUpdatePreacherPhoto: (preacherId: string, photoUrl: string | null) => void;
+  onUpdatePreacherPassword: (preacherId: string, newPassword: string) => void;
   colorScheme: ColorSchemePreference;
   systemScheme: 'dark' | 'light';
   onChangeColorScheme: (next: ColorSchemePreference) => void;
@@ -24,6 +31,9 @@ interface ThemeOption {
 export function SettingsModal({
   isOpen,
   onClose,
+  activePreacher,
+  onUpdatePreacherPhoto,
+  onUpdatePreacherPassword,
   colorScheme,
   systemScheme,
   onChangeColorScheme,
@@ -95,6 +105,47 @@ export function SettingsModal({
                 </button>
               );
             })}
+          </div>
+        </section>
+
+        <section
+          aria-labelledby="preacher-account-title"
+          className="space-y-3 pt-4 border-t border-(--border-subtle)"
+        >
+          <div>
+            <h2
+              id="preacher-account-title"
+              className="text-xs font-semibold tracking-wider uppercase text-(--text-muted)"
+            >
+              Meu Perfil e Senha
+            </h2>
+            <p className="text-xs text-(--text-secondary) mt-0.5">
+              Atualize a foto exibida no perfil ou troque a senha de{' '}
+              <strong>{activePreacher.name}</strong>.
+            </p>
+          </div>
+
+          <AvatarPhotoField
+            label={`Foto de ${activePreacher.name}`}
+            description="Exibida na tela de seleção de perfis e no painel."
+            photoUrl={activePreacher.photoUrl}
+            alt={activePreacher.name}
+            initials={getPreacherInitials(activePreacher.firstName, activePreacher.lastName)}
+            backgroundColor={activePreacher.avatarColor}
+            onChangePhoto={(nextUrl) => onUpdatePreacherPhoto(activePreacher.id, nextUrl)}
+          />
+
+          <div className="rounded-xl border border-(--border-subtle) bg-(--bg-control-subtle) p-3 space-y-2.5">
+            <p className="text-xs font-semibold text-(--text-primary)">Trocar senha do perfil</p>
+            <ChangePasswordForm
+              profileLabel={activePreacher.name}
+              storedPassword={activePreacher.password}
+              fieldNamePrefix="workspace_preacher"
+              submitLabel="Trocar senha"
+              onSavePassword={(nextPassword) =>
+                onUpdatePreacherPassword(activePreacher.id, nextPassword)
+              }
+            />
           </div>
         </section>
       </div>

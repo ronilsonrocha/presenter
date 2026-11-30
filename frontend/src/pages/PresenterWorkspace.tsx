@@ -10,22 +10,18 @@ import { ScheduleSidebar } from '../components/schedule/ScheduleSidebar';
 import { FontEditorModal } from '../components/settings/FontEditorModal';
 import { SettingsModal } from '../components/settings/SettingsModal';
 import { VideoBrowser } from '../components/video/VideoBrowser';
-import {
-  INITIAL_ACTIVE_VERSE,
-  INITIAL_IMAGES,
-  INITIAL_PRESENTATIONS,
-  INITIAL_TRACKS,
-  INITIAL_VIDEOS,
-} from '../data/initialMedia';
-import { useColorScheme } from '../hooks/useColorScheme';
+import { INITIAL_ACTIVE_VERSE } from '../data/initialMedia';
+import type { ColorSchemePreference } from '../hooks/useColorScheme';
 import {
   DEFAULT_BIBLE_BACKGROUND,
   DEFAULT_IDLE_BACKGROUND,
   DEFAULT_PROJECTION_FONT_SETTINGS,
   type BibleHistoryEntry,
   type BibleVersionCode,
+  type BibleVersionOption,
   type ImageItem,
   type MusicTrackItem,
+  type PreacherProfile,
   type PresentationItem,
   type ProjectedContent,
   type ProjectionBackground,
@@ -53,16 +49,53 @@ interface PendingScheduleDraft {
   bibleVerseNumber?: number;
 }
 
+interface PresenterWorkspaceProps {
+  activePreacher: PreacherProfile;
+  availableBibleVersions: readonly BibleVersionOption[];
+  images: readonly ImageItem[];
+  presentations: readonly PresentationItem[];
+  videos: readonly VideoItem[];
+  tracks: readonly MusicTrackItem[];
+  onImagesChange: (updater: (prev: readonly ImageItem[]) => readonly ImageItem[]) => void;
+  onPresentationsChange: (
+    updater: (prev: readonly PresentationItem[]) => readonly PresentationItem[],
+  ) => void;
+  onVideosChange: (updater: (prev: readonly VideoItem[]) => readonly VideoItem[]) => void;
+  onTracksChange: (updater: (prev: readonly MusicTrackItem[]) => readonly MusicTrackItem[]) => void;
+  onUpdatePreacherPhoto: (preacherId: string, photoUrl: string | null) => void;
+  onUpdatePreacherPassword: (preacherId: string, newPassword: string) => void;
+  onSwitchProfile: () => void;
+  colorScheme: ColorSchemePreference;
+  systemScheme: 'dark' | 'light';
+  onChangeColorScheme: (next: ColorSchemePreference) => void;
+}
+
 function createScheduleItemId(kind: ScheduleItemKind, targetId: string): string {
   return `${kind}-${targetId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
 /**
- * Tela principal do operador no PC (Church Presenter).
- * Centraliza bibliotecas de mídia, múltiplos roteiros nomeados (com seleção de destino ao adicionar),
- * reprodução contínua de áudio e estado da projeção.
+ * Tela principal do operador no PC (Church Presenter / Home após login).
+ * Recebe as bibliotecas compartilhadas da igreja e gerencia roteiros, reprodução contínua e projeção.
  */
-export function PresenterWorkspace() {
+export function PresenterWorkspace({
+  activePreacher,
+  availableBibleVersions,
+  images,
+  presentations,
+  videos,
+  tracks,
+  onImagesChange,
+  onPresentationsChange,
+  onVideosChange,
+  onTracksChange,
+  onUpdatePreacherPhoto,
+  onUpdatePreacherPassword,
+  onSwitchProfile,
+  colorScheme,
+  systemScheme,
+  onChangeColorScheme,
+}: PresenterWorkspaceProps) {
   const [activeTab, setActiveTab] = useState<WorkspaceTabId>('biblia');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isDisplaySettingsOpen, setIsDisplaySettingsOpen] = useState(false);
@@ -75,17 +108,12 @@ export function PresenterWorkspace() {
   const [bibleBackground, setBibleBackground] =
     useState<ProjectionBackground>(DEFAULT_BIBLE_BACKGROUND);
 
-  const [images, setImages] = useState<readonly ImageItem[]>(INITIAL_IMAGES);
-  const [selectedImageId, setSelectedImageId] = useState<string | null>(INITIAL_IMAGES[0]?.id ?? null);
+  const [selectedImageId, setSelectedImageId] = useState<string | null>(images[0]?.id ?? null);
   const [selectedImageFolder, setSelectedImageFolder] = useState<string>('Todas as Imagens');
-  const [presentations, setPresentations] =
-    useState<readonly PresentationItem[]>(INITIAL_PRESENTATIONS);
   const [selectedPresentationId, setSelectedPresentationId] = useState<string | null>(
-    INITIAL_PRESENTATIONS[0]?.id ?? null,
+    presentations[0]?.id ?? null,
   );
-  const [videos, setVideos] = useState<readonly VideoItem[]>(INITIAL_VIDEOS);
-  const [selectedVideoId, setSelectedVideoId] = useState<string | null>(INITIAL_VIDEOS[0]?.id ?? null);
-  const [tracks, setTracks] = useState<readonly MusicTrackItem[]>(INITIAL_TRACKS);
+  const [selectedVideoId, setSelectedVideoId] = useState<string | null>(videos[0]?.id ?? null);
 
   const [schedules, setSchedules] = useState<readonly SchedulePlan[]>([INITIAL_SCHEDULE]);
   const [activeScheduleId, setActiveScheduleId] = useState<string | null>(INITIAL_SCHEDULE.id);
@@ -95,7 +123,9 @@ export function PresenterWorkspace() {
   const [projectedContent, setProjectedContent] = useState<ProjectedContent | null>(null);
   const [isProjectionCleared, setIsProjectionCleared] = useState(false);
   const [activeVerse, setActiveVerse] = useState<BibleHistoryEntry>(INITIAL_ACTIVE_VERSE);
-  const [bibleVersion, setBibleVersion] = useState<BibleVersionCode>(INITIAL_ACTIVE_VERSE.version);
+  const [bibleVersion, setBibleVersion] = useState<BibleVersionCode>(
+    availableBibleVersions[0]?.code ?? INITIAL_ACTIVE_VERSE.version,
+  );
   const [bibleHistory, setBibleHistory] = useState<readonly BibleHistoryEntry[]>([]);
 
   const [activeTrackId, setActiveTrackId] = useState<string | null>(null);
@@ -103,7 +133,9 @@ export function PresenterWorkspace() {
   const [musicCurrentTime, setMusicCurrentTime] = useState(0);
   const audioRef = useRef<HTMLAudioElement>(null);
 
-  const { preference, systemScheme, setPreference } = useColorScheme();
+  const effectiveBibleVersion = availableBibleVersions.some((item) => item.code === bibleVersion)
+    ? bibleVersion
+    : (availableBibleVersions[0]?.code ?? bibleVersion);
 
   const activeTrack = useMemo(
     () => tracks.find((track) => track.id === activeTrackId) ?? null,
@@ -326,7 +358,7 @@ export function PresenterWorkspace() {
         break;
       }
       case 'bible': {
-        const restoredVersion = scheduleItem.bibleVersion ?? bibleVersion;
+        const restoredVersion = scheduleItem.bibleVersion ?? effectiveBibleVersion;
         const verseNum = scheduleItem.bibleVerseNumber ?? 1;
         const cleanReference = scheduleItem.title.replace(/\s*\([^)]+\)$/, '');
         setBibleVersion(restoredVersion);
@@ -379,7 +411,7 @@ export function PresenterWorkspace() {
   };
 
   return (
-    <div className="h-screen w-screen bg-(--bg-app) text-(--text-primary) flex flex-col overflow-hidden">
+    <div className="h-screen w-full bg-(--bg-app) text-(--text-primary) flex flex-col overflow-hidden">
       <audio
         ref={audioRef}
         onTimeUpdate={(event) => setMusicCurrentTime(event.currentTarget.currentTime)}
@@ -388,7 +420,7 @@ export function PresenterWorkspace() {
           if (!Number.isFinite(duration) || !activeTrackId) {
             return;
           }
-          setTracks((prev) =>
+          onTracksChange((prev) =>
             prev.map((item) =>
               item.id === activeTrackId ? { ...item, durationSeconds: Math.round(duration) } : item,
             ),
@@ -397,7 +429,7 @@ export function PresenterWorkspace() {
         onEnded={() => setIsMusicPlaying(false)}
       />
 
-      <main className="flex-1 min-h-0 p-2.5 flex gap-2.5 overflow-hidden">
+      <main className="flex-1 min-h-0 p-2 xl:p-2.5 flex gap-2 xl:gap-2.5 overflow-hidden">
         <ScheduleSidebar
           schedules={schedules}
           activeScheduleId={activeScheduleId}
@@ -420,6 +452,8 @@ export function PresenterWorkspace() {
         >
           <MainTabs
             activeTab={activeTab}
+            activePreacher={activePreacher}
+            onSwitchProfile={onSwitchProfile}
             onSelectTab={setActiveTab}
             onOpenDisplaySettings={() => setIsDisplaySettingsOpen(true)}
             onOpenSettings={() => setIsSettingsOpen(true)}
@@ -428,7 +462,8 @@ export function PresenterWorkspace() {
           {activeTab === 'biblia' && (
             <BibleBrowser
               selectedVerseNumber={activeVerse.verseNumber}
-              selectedVersion={bibleVersion}
+              selectedVersion={effectiveBibleVersion}
+              availableVersions={availableBibleVersions}
               history={bibleHistory}
               onChangeVersion={setBibleVersion}
               onProjectVerse={handleProjectVerse}
@@ -453,7 +488,7 @@ export function PresenterWorkspace() {
               activeTrackId={activeTrackId}
               isPlaying={isMusicPlaying}
               currentTimeSeconds={musicCurrentTime}
-              onTracksChange={setTracks}
+              onTracksChange={onTracksChange}
               onSelectTrack={handleSelectTrack}
               onTogglePlay={() => setIsMusicPlaying((prev) => !prev)}
               onStop={handleStopMusic}
@@ -476,7 +511,7 @@ export function PresenterWorkspace() {
               selectedFolder={selectedImageFolder}
               onSelectImageId={setSelectedImageId}
               onSelectFolder={setSelectedImageFolder}
-              onImagesChange={setImages}
+              onImagesChange={onImagesChange}
               onProjectImage={(item) => handleProjectContent({ kind: 'image', item })}
               onAddToSchedule={(item) =>
                 setPendingDraft({
@@ -494,7 +529,7 @@ export function PresenterWorkspace() {
               presentations={presentations}
               selectedPresentationId={selectedPresentationId}
               onSelectPresentationId={setSelectedPresentationId}
-              onPresentationsChange={setPresentations}
+              onPresentationsChange={onPresentationsChange}
               onProjectPresentation={(item) =>
                 handleProjectContent({ kind: 'presentation', item })
               }
@@ -516,7 +551,7 @@ export function PresenterWorkspace() {
               videos={videos}
               selectedVideoId={selectedVideoId}
               onSelectVideoId={setSelectedVideoId}
-              onVideosChange={setVideos}
+              onVideosChange={onVideosChange}
               onProjectVideo={(item) => handleProjectContent({ kind: 'video', item })}
               onAddToSchedule={(item) =>
                 setPendingDraft({
@@ -555,9 +590,12 @@ export function PresenterWorkspace() {
       <SettingsModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
-        colorScheme={preference}
+        activePreacher={activePreacher}
+        onUpdatePreacherPhoto={onUpdatePreacherPhoto}
+        onUpdatePreacherPassword={onUpdatePreacherPassword}
+        colorScheme={colorScheme}
         systemScheme={systemScheme}
-        onChangeColorScheme={setPreference}
+        onChangeColorScheme={onChangeColorScheme}
       />
 
       <FontEditorModal
@@ -574,3 +612,6 @@ export function PresenterWorkspace() {
     </div>
   );
 }
+
+// Re-exporta PreacherProfile apenas se outro consumidor precisar sem quebrar imports existentes
+export type { PreacherProfile };

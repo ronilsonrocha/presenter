@@ -165,8 +165,8 @@ export function MusicBrowser({
         }
       />
 
-      {/* Lista em 2 colunas: Cantores | Músicas */}
-      <div className="flex-1 grid grid-cols-[190px_minmax(0,1fr)] gap-2 min-h-0">
+      {/* Lista em 2 colunas responsivas: Cantores | Músicas */}
+      <div className="flex-1 grid grid-cols-[150px_minmax(0,1fr)] xl:grid-cols-[185px_minmax(0,1fr)] 2xl:grid-cols-[230px_minmax(0,1fr)] gap-2 min-h-0">
         <Panel>
           <PanelHeader title="Cantor" />
           <ul

@@ -1,22 +1,16 @@
 import { BookOpen, ChevronDown, ChevronRight, ListPlus, Monitor, Trash2 } from 'lucide-react';
 import { type KeyboardEvent, useRef, useState } from 'react';
+import { ALL_BIBLE_VERSIONS } from '../../data/initialMedia';
 import type {
   BibleHistoryEntry,
   BibleVerseItem,
   BibleVersionCode,
+  BibleVersionOption,
 } from '../../types/presenter';
 import { IconButton } from '../ui/Button';
 import { Panel, PanelHeader } from '../ui/Panel';
 import { SearchToolbar } from '../ui/SearchToolbar';
 import { SelectableList } from '../ui/SelectableList';
-
-const BIBLE_VERSIONS: readonly { code: BibleVersionCode; name: string }[] = [
-  { code: 'ACF', name: 'ACF — Almeida Corrigida Fiel' },
-  { code: 'ARA', name: 'ARA — Almeida Revista e Atualizada' },
-  { code: 'NVI', name: 'NVI — Nova Versão Internacional' },
-  { code: 'NVT', name: 'NVT — Nova Versão Transformadora' },
-  { code: 'NTLH', name: 'NTLH — Nova Tradução na Linguagem de Hoje' },
-];
 
 const BIBLE_BOOKS: readonly string[] = [
   'Gênesis',
@@ -92,6 +86,7 @@ const GENESIS_CHAPTER_ONE_VERSES: readonly BibleVerseItem[] = [
 interface BibleBrowserProps {
   selectedVerseNumber: number;
   selectedVersion: BibleVersionCode;
+  availableVersions?: readonly BibleVersionOption[];
   history: readonly BibleHistoryEntry[];
   onChangeVersion: (version: BibleVersionCode) => void;
   onProjectVerse: (entry: BibleHistoryEntry, recordHistory: boolean) => void;
@@ -107,6 +102,7 @@ interface BibleBrowserProps {
 export function BibleBrowser({
   selectedVerseNumber,
   selectedVersion,
+  availableVersions,
   history,
   onChangeVersion,
   onProjectVerse,
@@ -118,14 +114,19 @@ export function BibleBrowser({
   const selectedBook = 'Gênesis';
   const selectedChapter = 1;
 
+  const visibleVersions = availableVersions?.length ? availableVersions : ALL_BIBLE_VERSIONS;
+  const activeVersion = visibleVersions.some((v) => v.code === selectedVersion)
+    ? selectedVersion
+    : (visibleVersions[0]?.code ?? selectedVersion);
+
   const activeVerseItem =
     GENESIS_CHAPTER_ONE_VERSES.find((verse) => verse.number === selectedVerseNumber) ??
     GENESIS_CHAPTER_ONE_VERSES[0];
 
   const toHistoryEntry = (verse: BibleVerseItem): BibleHistoryEntry => ({
-    id: `${selectedBook}-${selectedChapter}-${verse.number}-${selectedVersion}`,
+    id: `${selectedBook}-${selectedChapter}-${verse.number}-${activeVersion}`,
     reference: `${selectedBook} ${selectedChapter}:${verse.number}`,
-    version: selectedVersion,
+    version: activeVersion,
     verseNumber: verse.number,
     text: verse.text,
   });
@@ -186,13 +187,18 @@ export function BibleBrowser({
           <div className="bg-(--bg-input) border border-(--border-subtle) rounded-lg px-2.5 py-1.5 flex items-center gap-1.5 shrink-0">
             <BookOpen className="w-3.5 h-3.5 text-(--accent-primary) shrink-0" aria-hidden="true" />
             <select
-              value={selectedVersion}
-              onChange={(event) => onChangeVersion(event.target.value as BibleVersionCode)}
+              value={activeVersion}
+              onChange={(event) => onChangeVersion(event.target.value)}
               aria-label="Versão da Bíblia"
               className="bg-transparent text-xs font-semibold text-(--text-primary) focus:outline-none cursor-pointer"
             >
-              {BIBLE_VERSIONS.map((version) => (
-                <option key={version.code} value={version.code} className="bg-(--bg-panel)">
+              {visibleVersions.map((version) => (
+                <option
+                  key={version.code}
+                  value={version.code}
+                  title={version.name}
+                  className="bg-(--bg-panel)"
+                >
                   {version.code}
                 </option>
               ))}
@@ -201,8 +207,8 @@ export function BibleBrowser({
         }
       />
 
-      {/* Navegação em 3 colunas: Livro | Capítulo | Versículo + Histórico */}
-      <div className="flex-1 grid grid-cols-[170px_92px_minmax(0,1fr)] gap-2 min-h-0">
+      {/* Navegação em 3 colunas responsivas para notebooks 14" até monitores grandes */}
+      <div className="flex-1 grid grid-cols-[135px_72px_minmax(0,1fr)] xl:grid-cols-[165px_88px_minmax(0,1fr)] 2xl:grid-cols-[200px_104px_minmax(0,1fr)] gap-2 min-h-0">
         <SelectableList
           title="Livro"
           items={BIBLE_BOOKS}
@@ -294,7 +300,7 @@ export function BibleBrowser({
           </Panel>
 
           {/* Painel retrátil de Histórico de versículos */}
-          <Panel className={isHistoryOpen ? 'h-40 shrink-0' : 'shrink-0'}>
+          <Panel className={isHistoryOpen ? 'h-32 xl:h-40 2xl:h-48 shrink-0' : 'shrink-0'}>
             <div className="px-3 py-1.5 border-b border-(--border-subtle) flex items-center justify-between gap-2 shrink-0">
               <button
                 type="button"

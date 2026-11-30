@@ -1,10 +1,129 @@
 import type {
   BibleHistoryEntry,
+  BibleVersionCode,
+  BibleVersionOption,
+  ChurchProfile,
   ImageItem,
   MusicTrackItem,
+  PreacherProfile,
   PresentationItem,
   VideoItem,
 } from '../types/presenter';
+
+export const INITIAL_CHURCH: ChurchProfile = {
+  name: 'Igreja Batista Central',
+  email: 'contato@igrejabatista.com',
+  street: 'Av. Paulista',
+  number: '1000',
+  referencePoint: 'Próximo ao metrô',
+  city: 'São Paulo - SP',
+  phone: '(11) 99999-0000',
+  pastorLead: 'Pr. João Silva',
+  planLabel: 'Plano Igreja Pro',
+  backgroundImageUrl: null,
+};
+
+export const INITIAL_PREACHERS: readonly PreacherProfile[] = [
+  {
+    id: 'pr-1',
+    firstName: 'João',
+    lastName: 'Silva',
+    name: 'Pr. João Silva',
+    email: 'joao.silva@igrejabatista.com',
+    roleLabel: 'Pastor Titular',
+    gender: 'Masculino',
+    age: 42,
+    phone: '(11) 99999-0001',
+    address: {
+      street: 'Rua das Oliveiras',
+      number: '120',
+      neighborhood: 'Centro',
+      postalCode: '01001-000',
+      city: 'São Paulo',
+      state: 'SP',
+      country: 'Brasil',
+      referencePoint: 'Próximo à Praça Central',
+    },
+    avatarColor: '#2563eb',
+    photoUrl: null,
+    hasPassword: true,
+    password: null,
+  },
+  {
+    id: 'pr-2',
+    firstName: 'Marcos',
+    lastName: 'Lima',
+    name: 'Pr. Marcos Lima',
+    email: 'marcos.lima@igrejabatista.com',
+    roleLabel: 'Co-pastor',
+    gender: 'Masculino',
+    age: 37,
+    phone: '(11) 99999-0002',
+    address: {
+      street: 'Av. Central',
+      number: '450',
+      neighborhood: 'Pituba',
+      postalCode: '41830-450',
+      city: 'Salvador',
+      state: 'BA',
+      country: 'Brasil',
+      referencePoint: 'Ao lado do mercado',
+    },
+    avatarColor: '#059669',
+    photoUrl: null,
+    hasPassword: true,
+    password: null,
+  },
+  {
+    id: 'pr-3',
+    firstName: 'Lucas',
+    lastName: 'Souza',
+    name: 'Ev. Lucas Souza',
+    email: 'lucas.souza@igrejabatista.com',
+    roleLabel: 'Pregador',
+    gender: 'Masculino',
+    age: 29,
+    phone: '(11) 99999-0003',
+    address: {
+      street: 'Rua Esperança',
+      number: '85',
+      neighborhood: 'Bela Vista',
+      postalCode: '01310-100',
+      city: 'São Paulo',
+      state: 'SP',
+      country: 'Brasil',
+      referencePoint: 'Em frente à escola',
+    },
+    avatarColor: '#d97706',
+    photoUrl: null,
+    hasPassword: false,
+    password: null,
+  },
+];
+
+export const ALL_BIBLE_VERSIONS: readonly BibleVersionOption[] = [
+  { code: 'ACF', name: 'ACF — Almeida Corrigida Fiel', source: 'builtin' },
+  { code: 'ARA', name: 'ARA — Almeida Revista e Atualizada', source: 'builtin' },
+  { code: 'NVI', name: 'NVI — Nova Versão Internacional', source: 'builtin' },
+  { code: 'NVT', name: 'NVT — Nova Versão Transformadora', source: 'builtin' },
+  { code: 'NTLH', name: 'NTLH — Nova Tradução na Linguagem de Hoje', source: 'builtin' },
+];
+
+export const DOWNLOADABLE_BIBLE_CATALOG: readonly BibleVersionOption[] = [
+  { code: 'ARC', name: 'ARC — Almeida Revista e Corrigida', source: 'downloaded' },
+  { code: 'NAA', name: 'NAA — Nova Almeida Atualizada', source: 'downloaded' },
+  { code: 'KJA', name: 'KJA — King James Atualizada', source: 'downloaded' },
+  { code: 'TB', name: 'TB — Tradução Brasileira', source: 'downloaded' },
+  { code: 'OL', name: 'OL — O Livro', source: 'downloaded' },
+];
+
+export const INITIAL_ENABLED_BIBLE_VERSIONS: readonly BibleVersionCode[] = [
+  'ACF',
+  'ARA',
+  'NVI',
+  'NVT',
+  'NTLH',
+];
 
 export const INITIAL_ACTIVE_VERSE: BibleHistoryEntry = {
   id: 'Gênesis-1-1',

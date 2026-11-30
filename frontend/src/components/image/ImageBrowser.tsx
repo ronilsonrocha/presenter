@@ -163,7 +163,7 @@ export function ImageBrowser({
         </>
       }
       leftSidebar={
-        <Panel className="w-48 shrink-0">
+        <Panel className="w-40 xl:w-48 2xl:w-56 shrink-0">
           <PanelHeader
             title="Pastas"
             className="py-1.5"
