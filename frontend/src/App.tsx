@@ -25,6 +25,13 @@ import type {
   PresentationItem,
   VideoItem,
 } from './types/presenter';
+import {
+  createImageFromFile,
+  createPresentationFromFile,
+  createTrackFromFile,
+  createVideoFromFile,
+  revokeBlobUrl,
+} from './utils/mediaFactories';
 
 const CHURCH_SESSION_STORAGE_KEY = 'church_presenter_saved_session';
 
@@ -48,10 +55,6 @@ function readSavedChurchSession(): { email: string } | null {
   } catch {
     return null;
   }
-}
-
-function stripExtension(filename: string): string {
-  return filename.replace(/\.[^/.]+$/, '');
 }
 
 /**
@@ -208,49 +211,33 @@ export function App() {
         onUpdateAdminPassword={setAdminPassword}
         onAddPreacher={(preacher) => setPreachers((prev) => [...prev, preacher])}
         onUpdatePreacher={handleUpdatePreacher}
-        onRemovePreacher={(id) =>
-          setPreachers((prev) => prev.filter((item) => item.id !== id))
-        }
+        onRemovePreacher={(id) => {
+          setPreachers((prev) => {
+            const target = prev.find((item) => item.id === id);
+            revokeBlobUrl(target?.photoUrl);
+            return prev.filter((item) => item.id !== id);
+          });
+        }}
         onToggleBibleVersion={handleToggleBibleVersion}
         onAddBibleVersion={handleAddBibleVersion}
         onRemoveBibleVersion={handleRemoveBibleVersion}
         onAddTracks={(files) => {
-          const added: MusicTrackItem[] = Array.from(files).map((file, index) => ({
-            id: `${Date.now()}-${index}-${file.name}`,
-            title: stripExtension(file.name),
-            artist: 'Arquivo local',
-            durationSeconds: 0,
-            fileUrl: URL.createObjectURL(file),
-          }));
+          const added = Array.from(files).map(createTrackFromFile);
           setTracks((prev) => [...added, ...prev]);
         }}
         onRemoveTrack={(id) => setTracks((prev) => prev.filter((item) => item.id !== id))}
         onAddVideos={(files) => {
-          const added: VideoItem[] = Array.from(files).map((file, index) => ({
-            id: `${Date.now()}-${index}-${file.name}`,
-            title: file.name,
-            durationSeconds: 0,
-            fileUrl: URL.createObjectURL(file),
-          }));
+          const added = Array.from(files).map(createVideoFromFile);
           setVideos((prev) => [...added, ...prev]);
         }}
         onRemoveVideo={(id) => setVideos((prev) => prev.filter((item) => item.id !== id))}
         onAddImages={(files) => {
-          const added: ImageItem[] = Array.from(files).map((file, index) => ({
-            id: `${Date.now()}-${index}-${file.name}`,
-            title: file.name,
-            folder: 'Igreja',
-            fileUrl: URL.createObjectURL(file),
-          }));
+          const added = Array.from(files).map((file, index) => createImageFromFile(file, index));
           setImages((prev) => [...added, ...prev]);
         }}
         onRemoveImage={(id) => setImages((prev) => prev.filter((item) => item.id !== id))}
         onAddPresentations={(files) => {
-          const added: PresentationItem[] = Array.from(files).map((file, index) => ({
-            id: `${Date.now()}-${index}-${file.name}`,
-            title: file.name,
-            fileUrl: URL.createObjectURL(file),
-          }));
+          const added = Array.from(files).map(createPresentationFromFile);
           setPresentations((prev) => [...added, ...prev]);
         }}
         onRemovePresentation={(id) =>

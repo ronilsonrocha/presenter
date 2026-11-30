@@ -104,29 +104,6 @@ export function hasAllRequiredPreacherFields(
 }
 
 /**
- * Formata o endereço residencial completo do pregador para exibição resumida nas listagens.
- */
-export function formatPreacherAddress(address: PreacherAddress): string {
-  const streetLine = [address.street.trim(), address.number.trim()].filter(Boolean).join(', ');
-  const cityState = [address.city.trim(), address.state.trim()].filter(Boolean).join('/');
-  const cepPart = address.postalCode.trim() ? `CEP ${address.postalCode.trim()}` : '';
-  const mainParts = [
-    streetLine,
-    address.neighborhood.trim(),
-    cepPart,
-    cityState,
-    address.country.trim(),
-  ].filter(Boolean);
-
-  const base = mainParts.join(' · ');
-  const ref = address.referencePoint.trim();
-  if (!ref) {
-    return base;
-  }
-  return base ? `${base} (Ref.: ${ref})` : `Ref.: ${ref}`;
-}
-
-/**
  * Gera as iniciais do avatar usando a primeira letra do nome e a primeira letra do sobrenome.
  */
 export function getPreacherInitials(firstName: string, lastName: string): string {

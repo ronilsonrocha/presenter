@@ -1,0 +1,16 @@
+# === Framework Web e API REST ===
+Django>=5.2
+djangorestframework
+djangorestframework-simplejwt
+django-cors-headers
+
+# === Tempo Real (WebSockets sem Redis nesta fase) ===
+channels
+
+# === Processamento e validação de imagens (ImageField: fotos e fundos) ===
+Pillow
+
+# === Testes Automatizados ===
+pytest
+pytest-django
+model-bakery

@@ -1,9 +1,11 @@
-import { Building2, CheckCircle2, LogIn, Mail, ShieldCheck } from 'lucide-react';
+import { Building2, LogIn, Mail, ShieldCheck } from 'lucide-react';
 import { type FormEvent, useId, useState } from 'react';
 import { Button } from '../components/ui/Button';
 import { Modal } from '../components/ui/Modal';
 import { Panel } from '../components/ui/Panel';
 import { PasswordField } from '../components/ui/PasswordField';
+import { StatusBanner } from '../components/ui/StatusBanner';
+import { TextField } from '../components/ui/TextField';
 
 interface ChurchLoginPageProps {
   defaultEmail: string;
@@ -25,7 +27,6 @@ export function ChurchLoginPage({ defaultEmail, onLoginSuccess }: ChurchLoginPag
 
   const emailId = useId();
   const stayConnectedId = useId();
-  const resetEmailId = useId();
   const titleId = useId();
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -173,21 +174,15 @@ export function ChurchLoginPage({ defaultEmail, onLoginSuccess }: ChurchLoginPag
               alterar a senha atual até a confirmação.
             </p>
 
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor={resetEmailId} className="text-xs font-medium text-(--text-secondary)">
-                E-mail cadastrado
-              </label>
-              <input
-                id={resetEmailId}
-                type="email"
-                required
-                autoFocus
-                value={resetEmail}
-                onChange={(event) => setResetEmail(event.target.value)}
-                autoComplete="email"
-                className="bg-(--bg-input) border border-(--border-subtle) rounded-lg px-3 py-2 text-xs text-(--text-primary) focus:outline-none focus:border-(--accent-primary)"
-              />
-            </div>
+            <TextField
+              label="E-mail cadastrado"
+              type="email"
+              required
+              autoFocus
+              value={resetEmail}
+              onChange={(event) => setResetEmail(event.target.value)}
+              autoComplete="email"
+            />
 
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-(--border-subtle)">
               <Button variant="ghost" size="sm" onClick={() => setIsResetModalOpen(false)}>
@@ -201,15 +196,14 @@ export function ChurchLoginPage({ defaultEmail, onLoginSuccess }: ChurchLoginPag
           </form>
         ) : (
           <div className="space-y-4">
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 flex items-start gap-2.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" aria-hidden="true" />
-              <div className="text-xs space-y-1">
-                <p className="font-semibold text-(--text-primary)">Link de redefinição enviado</p>
-                <p className="text-(--text-secondary)">
+            <StatusBanner
+              title="Link de redefinição enviado"
+              message={
+                <>
                   Um link temporário foi enviado para <strong>{resetEmail}</strong>.
-                </p>
-              </div>
-            </div>
+                </>
+              }
+            />
             <div className="flex justify-end">
               <Button variant="accent" size="sm" onClick={() => setIsResetModalOpen(false)}>
                 Entendi

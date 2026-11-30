@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { type ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import type { VideoItem } from '../../types/presenter';
+import { createVideoFromFile } from '../../utils/mediaFactories';
 import { Button, IconButton } from '../ui/Button';
 import { MediaCard } from '../ui/MediaCard';
 import { Panel, PanelHeader } from '../ui/Panel';
@@ -142,12 +143,7 @@ export function VideoBrowser({
       return;
     }
 
-    const addedVideos: VideoItem[] = Array.from(files).map((file, index) => ({
-      id: `${Date.now()}-${index}-${file.name}`,
-      title: file.name,
-      durationSeconds: 0,
-      fileUrl: URL.createObjectURL(file),
-    }));
+    const addedVideos = Array.from(files).map(createVideoFromFile);
 
     onVideosChange((prev) => [...addedVideos, ...prev]);
     setSelectedVideoId(addedVideos[0].id);

@@ -2,6 +2,7 @@ import { Check, Folder, FolderPlus, Image as ImageIcon, Plus, X } from 'lucide-r
 import { type ChangeEvent, useMemo, useRef, useState } from 'react';
 import { INITIAL_IMAGE_FOLDERS } from '../../data/initialMedia';
 import type { ImageItem } from '../../types/presenter';
+import { createImageFromFile } from '../../utils/mediaFactories';
 import { Button, IconButton } from '../ui/Button';
 import { MediaGalleryBrowser } from '../ui/MediaGalleryBrowser';
 import { Panel, PanelHeader } from '../ui/Panel';
@@ -96,12 +97,9 @@ export function ImageBrowser({
       ? firstRelativePath.split('/')[0]
       : 'Pasta Importada';
 
-    const newImages: ImageItem[] = imageFiles.map((file, index) => ({
-      id: `${Date.now()}-${index}-${file.name}`,
-      title: file.name,
-      folder: importedFolderName,
-      fileUrl: URL.createObjectURL(file),
-    }));
+    const newImages = imageFiles.map((file, index) =>
+      createImageFromFile(file, index, importedFolderName),
+    );
 
     setCustomFolders((prev) =>
       prev.includes(importedFolderName) ? prev : [...prev, importedFolderName],
@@ -133,12 +131,7 @@ export function ImageBrowser({
       filterItem={(item) =>
         selectedFolder === ALL_FOLDERS || item.folder === selectedFolder
       }
-      createItemFromFile={(file, index) => ({
-        id: `${Date.now()}-${index}-${file.name}`,
-        title: file.name,
-        folder: targetUploadFolder,
-        fileUrl: URL.createObjectURL(file),
-      })}
+      createItemFromFile={(file, index) => createImageFromFile(file, index, targetUploadFolder)}
       extraToolbarActions={
         <>
           <input

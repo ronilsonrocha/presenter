@@ -1,9 +1,10 @@
-import { CheckCircle2, KeyRound } from 'lucide-react';
+import { KeyRound } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useTransientMessage } from '../../hooks/useTransientMessage';
 import { verifyStoredPassword } from '../../utils/preacher';
 import { Button } from './Button';
 import { PasswordField } from './PasswordField';
+import { StatusBanner } from './StatusBanner';
 
 interface ChangePasswordFormProps {
   profileLabel: string;
@@ -117,16 +118,7 @@ export function ChangePasswordForm({
         </p>
       ) : null}
 
-      {successMessage ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5 flex items-center gap-2 text-xs text-(--text-primary)"
-        >
-          <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" aria-hidden="true" />
-          <span>{successMessage}</span>
-        </div>
-      ) : null}
+      {successMessage ? <StatusBanner message={successMessage} /> : null}
 
       <div className="flex items-center justify-end gap-2 pt-1">
         {onCancel ? (

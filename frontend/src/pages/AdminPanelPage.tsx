@@ -1,9 +1,7 @@
 import {
-  AlertTriangle,
   ArrowLeft,
   BookOpen,
   Building2,
-  CheckCircle2,
   FileText,
   Film,
   Image as ImageIcon,
@@ -15,15 +13,17 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
-import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'react';
+import { type ChangeEvent, type FormEvent, useRef, useState } from 'react';
 import { BibleVersionsSection } from '../components/admin/BibleVersionsSection';
 import { ChurchProfileSection } from '../components/admin/ChurchProfileSection';
 import { PreacherFormFields } from '../components/admin/PreacherFormFields';
 import { Button, IconButton } from '../components/ui/Button';
 import { ChangePasswordForm } from '../components/ui/ChangePasswordForm';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Modal } from '../components/ui/Modal';
 import { Panel, PanelHeader } from '../components/ui/Panel';
 import { ProfileAvatar } from '../components/ui/ProfileAvatar';
+import { StatusBanner } from '../components/ui/StatusBanner';
 import { useTransientMessage } from '../hooks/useTransientMessage';
 import type {
   BibleVersionCode,
@@ -130,21 +130,10 @@ export function AdminPanelPage({
   const [removeTarget, setRemoveTarget] = useState<PreacherProfile | null>(null);
   const [preacherFeedback, setPreacherFeedback] = useTransientMessage(5000);
 
-  const cancelRemoveRef = useRef<HTMLButtonElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const pdfInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!removeTarget) {
-      return;
-    }
-    const frameId = requestAnimationFrame(() => {
-      cancelRemoveRef.current?.focus();
-    });
-    return () => cancelAnimationFrame(frameId);
-  }, [removeTarget]);
 
   const navItems: readonly { id: AdminSectionId; label: string; count?: number; icon: typeof Users }[] = [
     { id: 'preachers', label: 'Pregadores', count: preachers.length, icon: Users },
@@ -310,16 +299,7 @@ export function AdminPanelPage({
                   </div>
                 </form>
 
-                {preacherFeedback ? (
-                  <div
-                    role="status"
-                    aria-live="polite"
-                    className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 flex items-center gap-2 text-xs text-(--text-primary)"
-                  >
-                    <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" aria-hidden="true" />
-                    <span>{preacherFeedback}</span>
-                  </div>
-                ) : null}
+                {preacherFeedback ? <StatusBanner message={preacherFeedback} /> : null}
 
                 <div className="space-y-2">
                   <h3 className="text-xs font-semibold uppercase tracking-wider text-(--text-muted)">
@@ -491,53 +471,23 @@ export function AdminPanelPage({
       </Modal>
 
       {/* Modal de confirmação de remoção do pregador */}
-      <Modal
+      <ConfirmDialog
         isOpen={removeTarget !== null}
-        onClose={() => setRemoveTarget(null)}
         title="Confirmar remoção do pregador"
-        maxWidthClassName="max-w-sm"
-      >
-        {removeTarget ? (
-          <div className="space-y-4">
-            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3.5 flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
-              <div className="text-xs space-y-1">
-                <p className="font-semibold text-(--text-primary)">
-                  Deseja realmente remover {removeTarget.name}?
-                </p>
-                <p className="text-(--text-secondary) leading-relaxed">
-                  Ao confirmar, este perfil será excluído da igreja e não poderá mais entrar no
-                  sistema.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-(--border-subtle)">
-              <Button
-                ref={cancelRemoveRef}
-                variant="default"
-                size="sm"
-                onClick={() => setRemoveTarget(null)}
-              >
-                Não
-              </Button>
-              <Button
-                variant="default"
-                size="sm"
-                onClick={() => {
-                  const removedName = removeTarget.name;
-                  onRemovePreacher(removeTarget.id);
-                  setRemoveTarget(null);
-                  setPreacherFeedback(`Pregador ${removedName} removido com sucesso.`);
-                }}
-                className="bg-rose-600 border-rose-500 text-white font-semibold hover:bg-rose-500"
-              >
-                Sim, remover
-              </Button>
-            </div>
-          </div>
-        ) : null}
-      </Modal>
+        question={`Deseja realmente remover ${removeTarget?.name ?? ''}?`}
+        description="Ao confirmar, este perfil será excluído da igreja e não poderá mais entrar no sistema."
+        confirmLabel="Sim, remover"
+        onCancel={() => setRemoveTarget(null)}
+        onConfirm={() => {
+          if (!removeTarget) {
+            return;
+          }
+          const removedName = removeTarget.name;
+          onRemovePreacher(removeTarget.id);
+          setRemoveTarget(null);
+          setPreacherFeedback(`Pregador ${removedName} removido com sucesso.`);
+        }}
+      />
 
       {/* Inputs ocultos para abastecer bibliotecas no Admin */}
       <input

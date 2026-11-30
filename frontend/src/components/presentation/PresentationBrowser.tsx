@@ -1,5 +1,6 @@
 import { FileText } from 'lucide-react';
 import type { PresentationItem } from '../../types/presenter';
+import { createPresentationFromFile } from '../../utils/mediaFactories';
 import { MediaGalleryBrowser } from '../ui/MediaGalleryBrowser';
 
 interface PresentationBrowserProps {
@@ -46,11 +47,7 @@ export function PresentationBrowser({
       selectedId={selectedPresentationId}
       onSelectId={onSelectPresentationId}
       initialItems={presentations}
-      createItemFromFile={(file, index) => ({
-        id: `${Date.now()}-${index}-${file.name}`,
-        title: file.name,
-        fileUrl: URL.createObjectURL(file),
-      })}
+      createItemFromFile={createPresentationFromFile}
       renderPreview={(item) =>
         item.fileUrl ? (
           <iframe

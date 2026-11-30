@@ -1,10 +1,12 @@
-import { AlertTriangle, CheckCircle2, Download, Plus, Trash2, Upload } from 'lucide-react';
-import { type ChangeEvent, type FormEvent, useEffect, useId, useRef, useState } from 'react';
+import { Download, Plus, Trash2, Upload } from 'lucide-react';
+import { type ChangeEvent, type FormEvent, useRef, useState } from 'react';
 import { DOWNLOADABLE_BIBLE_CATALOG } from '../../data/initialMedia';
 import { useTransientMessage } from '../../hooks/useTransientMessage';
 import type { BibleVersionCode, BibleVersionOption } from '../../types/presenter';
 import { Button, IconButton } from '../ui/Button';
-import { Modal } from '../ui/Modal';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { StatusBanner } from '../ui/StatusBanner';
+import { TextField } from '../ui/TextField';
 
 interface BibleVersionsSectionProps {
   bibleVersions: readonly BibleVersionOption[];
@@ -13,9 +15,6 @@ interface BibleVersionsSectionProps {
   onAddBibleVersion: (version: BibleVersionOption) => void;
   onRemoveBibleVersion: (code: BibleVersionCode) => void;
 }
-
-const INPUT_CLASS =
-  'bg-(--bg-input) border border-(--border-subtle) rounded-lg px-3 py-2 text-xs text-(--text-primary) focus:outline-none focus:border-(--accent-primary)';
 
 /**
  * Seção "Versões da Bíblia" no Painel Admin:
@@ -36,20 +35,7 @@ export function BibleVersionsSection({
   const [deleteTarget, setDeleteTarget] = useState<BibleVersionOption | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useTransientMessage(5000);
 
-  const codeId = useId();
-  const nameId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const cancelDeleteRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!deleteTarget) {
-      return;
-    }
-    const frameId = requestAnimationFrame(() => {
-      cancelDeleteRef.current?.focus();
-    });
-    return () => cancelAnimationFrame(frameId);
-  }, [deleteTarget]);
 
   const installedCodes = new Set(bibleVersions.map((item) => item.code.toUpperCase()));
   const downloadableItems = DOWNLOADABLE_BIBLE_CATALOG.filter(
@@ -163,48 +149,37 @@ export function BibleVersionsSection({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={codeId} className="text-xs font-medium text-(--text-secondary)">
-              Sigla <span aria-hidden="true">*</span>
-            </label>
-            <input
-              id={codeId}
-              name="bible_version_code"
-              type="text"
-              maxLength={8}
-              required
-              value={customCode}
-              onChange={(event) => {
-                setCustomCode(event.target.value.toUpperCase());
-                if (errorMessage) {
-                  setErrorMessage('');
-                }
-              }}
-              placeholder="Ex.: ARC"
-              className={INPUT_CLASS}
-            />
-          </div>
+          <TextField
+            label="Sigla"
+            name="bible_version_code"
+            type="text"
+            maxLength={8}
+            required
+            value={customCode}
+            onChange={(event) => {
+              setCustomCode(event.target.value.toUpperCase());
+              if (errorMessage) {
+                setErrorMessage('');
+              }
+            }}
+            placeholder="Ex.: ARC"
+          />
 
-          <div className="flex flex-col gap-1.5 sm:col-span-3">
-            <label htmlFor={nameId} className="text-xs font-medium text-(--text-secondary)">
-              Nome completo da versão <span aria-hidden="true">*</span>
-            </label>
-            <input
-              id={nameId}
-              name="bible_version_name"
-              type="text"
-              required
-              value={customName}
-              onChange={(event) => {
-                setCustomName(event.target.value);
-                if (errorMessage) {
-                  setErrorMessage('');
-                }
-              }}
-              placeholder="Ex.: Almeida Revista e Corrigida"
-              className={INPUT_CLASS}
-            />
-          </div>
+          <TextField
+            label="Nome completo da versão"
+            name="bible_version_name"
+            type="text"
+            required
+            value={customName}
+            onChange={(event) => {
+              setCustomName(event.target.value);
+              if (errorMessage) {
+                setErrorMessage('');
+              }
+            }}
+            placeholder="Ex.: Almeida Revista e Corrigida"
+            containerClassName="sm:col-span-3"
+          />
         </div>
 
         {errorMessage ? (
@@ -215,11 +190,7 @@ export function BibleVersionsSection({
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <div className="flex items-center gap-2 min-w-0">
-            <Button
-              variant="default"
-              size="xs"
-              onClick={() => fileInputRef.current?.click()}
-            >
+            <Button variant="default" size="xs" onClick={() => fileInputRef.current?.click()}>
               <Upload className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Importar arquivo (.json, .txt, .xml)</span>
             </Button>
@@ -246,16 +217,7 @@ export function BibleVersionsSection({
         />
       </form>
 
-      {feedbackMessage ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 flex items-center gap-2 text-xs text-(--text-primary)"
-        >
-          <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" aria-hidden="true" />
-          <span>{feedbackMessage}</span>
-        </div>
-      ) : null}
+      {feedbackMessage ? <StatusBanner message={feedbackMessage} /> : null}
 
       {/* Catálogo para baixar Bíblias diretamente dentro do sistema */}
       {downloadableItems.length > 0 ? (
@@ -360,52 +322,22 @@ export function BibleVersionsSection({
       </div>
 
       {/* Modal de confirmação de exclusão de versão bíblica */}
-      <Modal
+      <ConfirmDialog
         isOpen={deleteTarget !== null}
-        onClose={() => setDeleteTarget(null)}
         title="Confirmar exclusão da Bíblia"
-        maxWidthClassName="max-w-sm"
-      >
-        {deleteTarget ? (
-          <div className="space-y-4">
-            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3.5 flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
-              <div className="text-xs space-y-1">
-                <p className="font-semibold text-(--text-primary)">
-                  Deseja realmente excluir {deleteTarget.name}?
-                </p>
-                <p className="text-(--text-secondary) leading-relaxed">
-                  Ela deixará de ficar disponível para seleção pelos pregadores na aba Bíblia.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-(--border-subtle)">
-              <Button
-                ref={cancelDeleteRef}
-                variant="default"
-                size="sm"
-                onClick={() => setDeleteTarget(null)}
-              >
-                Não
-              </Button>
-              <Button
-                variant="default"
-                size="sm"
-                onClick={() => {
-                  const removedCode = deleteTarget.code;
-                  onRemoveBibleVersion(removedCode);
-                  setDeleteTarget(null);
-                  setFeedbackMessage(`Bíblia ${removedCode} excluída do sistema.`);
-                }}
-                className="bg-rose-600 border-rose-500 text-white font-semibold hover:bg-rose-500"
-              >
-                Sim, excluir
-              </Button>
-            </div>
-          </div>
-        ) : null}
-      </Modal>
+        question={`Deseja realmente excluir ${deleteTarget?.name ?? ''}?`}
+        description="Ela deixará de ficar disponível para seleção pelos pregadores na aba Bíblia."
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (!deleteTarget) {
+            return;
+          }
+          const removedCode = deleteTarget.code;
+          onRemoveBibleVersion(removedCode);
+          setDeleteTarget(null);
+          setFeedbackMessage(`Bíblia ${removedCode} excluída do sistema.`);
+        }}
+      />
     </div>
   );
 }

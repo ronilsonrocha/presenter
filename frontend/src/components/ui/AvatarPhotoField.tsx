@@ -1,7 +1,10 @@
 import { Camera, Trash2 } from 'lucide-react';
-import { type ChangeEvent, type ReactNode, useRef } from 'react';
+import { type ChangeEvent, type ReactNode, useRef, useState } from 'react';
+import { revokeBlobUrl, validateImageUpload } from '../../utils/mediaFactories';
 import { Button } from './Button';
 import { ProfileAvatar } from './ProfileAvatar';
+
+const MAX_AVATAR_SIZE_MB = 5;
 
 interface AvatarPhotoFieldProps {
   label: string;
@@ -15,7 +18,8 @@ interface AvatarPhotoFieldProps {
 }
 
 /**
- * Controle reutilizável (padrão DRY) para escolher ou remover a foto de perfil (Admin ou Pregador).
+ * Controle reutilizável (padrão DRY) para escolher ou remover a foto de perfil do Pregador,
+ * com validação de tamanho/tipo e revogação automática de URLs `blob:` antigas.
  */
 export function AvatarPhotoField({
   label,
@@ -27,14 +31,28 @@ export function AvatarPhotoField({
   backgroundColor,
   onChangePhoto,
 }: AvatarPhotoFieldProps) {
+  const [uploadError, setUploadError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (file && file.type.startsWith('image/')) {
-      onChangePhoto(URL.createObjectURL(file));
+    if (file) {
+      const validationError = validateImageUpload(file, MAX_AVATAR_SIZE_MB);
+      if (validationError) {
+        setUploadError(validationError);
+      } else {
+        setUploadError('');
+        revokeBlobUrl(photoUrl);
+        onChangePhoto(URL.createObjectURL(file));
+      }
     }
     event.target.value = '';
+  };
+
+  const handleRemove = () => {
+    setUploadError('');
+    revokeBlobUrl(photoUrl);
+    onChangePhoto(null);
   };
 
   return (
@@ -70,7 +88,7 @@ export function AvatarPhotoField({
             <Button
               variant="ghost"
               size="xs"
-              onClick={() => onChangePhoto(null)}
+              onClick={handleRemove}
               className="text-rose-400 hover:text-rose-300"
             >
               <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -78,6 +96,12 @@ export function AvatarPhotoField({
             </Button>
           ) : null}
         </div>
+
+        {uploadError ? (
+          <p role="alert" aria-live="polite" className="text-[11px] text-rose-500">
+            {uploadError}
+          </p>
+        ) : null}
       </div>
 
       <input

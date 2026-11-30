@@ -1,38 +1,45 @@
 import { Image as ImageIcon, Trash2, Upload } from 'lucide-react';
-import { type ChangeEvent, useId, useRef } from 'react';
+import { type ChangeEvent, useRef, useState } from 'react';
 import type { ChurchProfile } from '../../types/presenter';
+import { revokeBlobUrl, validateImageUpload } from '../../utils/mediaFactories';
 import { Button } from '../ui/Button';
+import { TextField } from '../ui/TextField';
+
+const MAX_BACKGROUND_SIZE_MB = 15;
 
 interface ChurchProfileSectionProps {
   church: ChurchProfile;
   onUpdateChurch: (next: ChurchProfile) => void;
 }
 
-const INPUT_CLASS =
-  'bg-(--bg-input) border border-(--border-subtle) rounded-lg px-3 py-2 text-xs text-(--text-primary) focus:outline-none focus:border-(--accent-primary)';
-
 /**
  * Seção "Dados da Igreja" do Painel Admin:
- * inclui upload da imagem de fundo da tela de perfis e os campos completos da igreja.
+ * inclui upload da imagem de fundo da tela de perfis (com validação e limpeza de `blob:`)
+ * e os campos completos da igreja.
  */
 export function ChurchProfileSection({ church, onUpdateChurch }: ChurchProfileSectionProps) {
+  const [uploadError, setUploadError] = useState('');
   const bgInputRef = useRef<HTMLInputElement>(null);
-
-  const churchNameId = useId();
-  const churchStreetId = useId();
-  const churchNumberId = useId();
-  const churchReferenceId = useId();
-  const churchCityId = useId();
-  const churchPhoneId = useId();
-  const churchEmailId = useId();
-  const churchLeadId = useId();
 
   const handleBackgroundPick = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (file && file.type.startsWith('image/')) {
-      onUpdateChurch({ ...church, backgroundImageUrl: URL.createObjectURL(file) });
+    if (file) {
+      const validationError = validateImageUpload(file, MAX_BACKGROUND_SIZE_MB);
+      if (validationError) {
+        setUploadError(validationError);
+      } else {
+        setUploadError('');
+        revokeBlobUrl(church.backgroundImageUrl);
+        onUpdateChurch({ ...church, backgroundImageUrl: URL.createObjectURL(file) });
+      }
     }
     event.target.value = '';
+  };
+
+  const handleRemoveBackground = () => {
+    setUploadError('');
+    revokeBlobUrl(church.backgroundImageUrl);
+    onUpdateChurch({ ...church, backgroundImageUrl: null });
   };
 
   return (
@@ -73,11 +80,7 @@ export function ChurchProfileSection({ church, onUpdateChurch }: ChurchProfileSe
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="default"
-              size="xs"
-              onClick={() => bgInputRef.current?.click()}
-            >
+            <Button variant="default" size="xs" onClick={() => bgInputRef.current?.click()}>
               <Upload className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{church.backgroundImageUrl ? 'Alterar imagem' : 'Enviar imagem de fundo'}</span>
             </Button>
@@ -86,7 +89,7 @@ export function ChurchProfileSection({ church, onUpdateChurch }: ChurchProfileSe
               <Button
                 variant="ghost"
                 size="xs"
-                onClick={() => onUpdateChurch({ ...church, backgroundImageUrl: null })}
+                onClick={handleRemoveBackground}
                 className="text-rose-400 hover:text-rose-300"
               >
                 <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -94,6 +97,12 @@ export function ChurchProfileSection({ church, onUpdateChurch }: ChurchProfileSe
               </Button>
             ) : null}
           </div>
+
+          {uploadError ? (
+            <p role="alert" aria-live="polite" className="text-[11px] text-rose-500">
+              {uploadError}
+            </p>
+          ) : null}
         </div>
 
         <input
@@ -108,125 +117,85 @@ export function ChurchProfileSection({ church, onUpdateChurch }: ChurchProfileSe
 
       {/* Formulário principal com dados completos da igreja */}
       <div className="rounded-xl border border-(--border-subtle) bg-(--bg-control-subtle) p-4 grid grid-cols-1 sm:grid-cols-4 gap-3">
-        <div className="flex flex-col gap-1.5 sm:col-span-4">
-          <label htmlFor={churchNameId} className="text-xs font-medium text-(--text-secondary)">
-            Nome da igreja
-          </label>
-          <input
-            id={churchNameId}
-            type="text"
-            value={church.name}
-            onChange={(event) => onUpdateChurch({ ...church, name: event.target.value })}
-            placeholder="Nome oficial da igreja"
-            className={INPUT_CLASS}
-          />
-        </div>
+        <TextField
+          label="Nome da igreja"
+          type="text"
+          value={church.name}
+          onChange={(event) => onUpdateChurch({ ...church, name: event.target.value })}
+          placeholder="Nome oficial da igreja"
+          containerClassName="sm:col-span-4"
+        />
 
-        <div className="flex flex-col gap-1.5 sm:col-span-3">
-          <label htmlFor={churchStreetId} className="text-xs font-medium text-(--text-secondary)">
-            Rua / Avenida
-          </label>
-          <input
-            id={churchStreetId}
-            type="text"
-            autoComplete="address-line1"
-            value={church.street}
-            onChange={(event) => onUpdateChurch({ ...church, street: event.target.value })}
-            placeholder="Ex.: Av. Paulista"
-            className={INPUT_CLASS}
-          />
-        </div>
+        <TextField
+          label="Rua / Avenida"
+          type="text"
+          autoComplete="address-line1"
+          value={church.street}
+          onChange={(event) => onUpdateChurch({ ...church, street: event.target.value })}
+          placeholder="Ex.: Av. Paulista"
+          containerClassName="sm:col-span-3"
+        />
 
-        <div className="flex flex-col gap-1.5 sm:col-span-1">
-          <label htmlFor={churchNumberId} className="text-xs font-medium text-(--text-secondary)">
-            Número
-          </label>
-          <input
-            id={churchNumberId}
-            type="text"
-            autoComplete="address-line2"
-            value={church.number}
-            onChange={(event) => onUpdateChurch({ ...church, number: event.target.value })}
-            placeholder="Ex.: 1000"
-            className={INPUT_CLASS}
-          />
-        </div>
+        <TextField
+          label="Número"
+          type="text"
+          autoComplete="address-line2"
+          value={church.number}
+          onChange={(event) => onUpdateChurch({ ...church, number: event.target.value })}
+          placeholder="Ex.: 1000"
+          containerClassName="sm:col-span-1"
+        />
 
-        <div className="flex flex-col gap-1.5 sm:col-span-2">
-          <label htmlFor={churchReferenceId} className="text-xs font-medium text-(--text-secondary)">
-            Ponto de referência
-          </label>
-          <input
-            id={churchReferenceId}
-            type="text"
-            value={church.referencePoint}
-            onChange={(event) => onUpdateChurch({ ...church, referencePoint: event.target.value })}
-            placeholder="Ex.: Próximo à praça central"
-            className={INPUT_CLASS}
-          />
-        </div>
+        <TextField
+          label="Ponto de referência"
+          type="text"
+          value={church.referencePoint}
+          onChange={(event) => onUpdateChurch({ ...church, referencePoint: event.target.value })}
+          placeholder="Ex.: Próximo à praça central"
+          containerClassName="sm:col-span-2"
+        />
 
-        <div className="flex flex-col gap-1.5 sm:col-span-2">
-          <label htmlFor={churchCityId} className="text-xs font-medium text-(--text-secondary)">
-            Cidade / Estado
-          </label>
-          <input
-            id={churchCityId}
-            type="text"
-            autoComplete="address-level2"
-            value={church.city}
-            onChange={(event) => onUpdateChurch({ ...church, city: event.target.value })}
-            placeholder="Ex.: São Paulo - SP"
-            className={INPUT_CLASS}
-          />
-        </div>
+        <TextField
+          label="Cidade / Estado"
+          type="text"
+          autoComplete="address-level2"
+          value={church.city}
+          onChange={(event) => onUpdateChurch({ ...church, city: event.target.value })}
+          placeholder="Ex.: São Paulo - SP"
+          containerClassName="sm:col-span-2"
+        />
 
-        <div className="flex flex-col gap-1.5 sm:col-span-2">
-          <label htmlFor={churchPhoneId} className="text-xs font-medium text-(--text-secondary)">
-            Telefone
-          </label>
-          <input
-            id={churchPhoneId}
-            type="tel"
-            autoComplete="tel"
-            value={church.phone}
-            onChange={(event) => onUpdateChurch({ ...church, phone: event.target.value })}
-            placeholder="(11) 99999-0000"
-            className={INPUT_CLASS}
-          />
-        </div>
+        <TextField
+          label="Telefone"
+          type="tel"
+          autoComplete="tel"
+          value={church.phone}
+          onChange={(event) => onUpdateChurch({ ...church, phone: event.target.value })}
+          placeholder="(11) 99999-0000"
+          containerClassName="sm:col-span-2"
+        />
 
-        <div className="flex flex-col gap-1.5 sm:col-span-2">
-          <label htmlFor={churchEmailId} className="text-xs font-medium text-(--text-secondary)">
-            E-mail da igreja
-          </label>
-          <input
-            id={churchEmailId}
-            type="email"
-            autoComplete="email"
-            autoCorrect="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            value={church.email}
-            onChange={(event) => onUpdateChurch({ ...church, email: event.target.value })}
-            placeholder="contato@igreja.com"
-            className={INPUT_CLASS}
-          />
-        </div>
+        <TextField
+          label="E-mail da igreja"
+          type="email"
+          autoComplete="email"
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          value={church.email}
+          onChange={(event) => onUpdateChurch({ ...church, email: event.target.value })}
+          placeholder="contato@igreja.com"
+          containerClassName="sm:col-span-2"
+        />
 
-        <div className="flex flex-col gap-1.5 sm:col-span-4">
-          <label htmlFor={churchLeadId} className="text-xs font-medium text-(--text-secondary)">
-            Pastor responsável
-          </label>
-          <input
-            id={churchLeadId}
-            type="text"
-            value={church.pastorLead}
-            onChange={(event) => onUpdateChurch({ ...church, pastorLead: event.target.value })}
-            placeholder="Ex.: Pr. João Silva"
-            className={INPUT_CLASS}
-          />
-        </div>
+        <TextField
+          label="Pastor responsável"
+          type="text"
+          value={church.pastorLead}
+          onChange={(event) => onUpdateChurch({ ...church, pastorLead: event.target.value })}
+          placeholder="Ex.: Pr. João Silva"
+          containerClassName="sm:col-span-4"
+        />
       </div>
     </div>
   );

@@ -1,6 +1,5 @@
 import {
   Building2,
-  CheckCircle2,
   KeyRound,
   LogOut,
   Mail,
@@ -17,6 +16,7 @@ import { Modal } from '../components/ui/Modal';
 import { Panel } from '../components/ui/Panel';
 import { PasswordField } from '../components/ui/PasswordField';
 import { ProfileAvatar } from '../components/ui/ProfileAvatar';
+import { StatusBanner } from '../components/ui/StatusBanner';
 import type { ChurchProfile, PreacherProfile } from '../types/presenter';
 import { getPreacherInitials, verifyStoredPassword } from '../utils/preacher';
 
@@ -320,16 +320,7 @@ export function ProfileSelectionPage({
       >
         {modalMode === 'password' ? (
           <form method="POST" onSubmit={handleConfirmProfile} className="space-y-4">
-            {statusBanner ? (
-              <div
-                role="status"
-                aria-live="polite"
-                className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 flex items-start gap-2 text-xs text-(--text-primary)"
-              >
-                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" aria-hidden="true" />
-                <span>{statusBanner}</span>
-              </div>
-            ) : null}
+            {statusBanner ? <StatusBanner message={statusBanner} /> : null}
 
             <div className="space-y-2">
               <PasswordField
@@ -510,15 +501,14 @@ export function ProfileSelectionPage({
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 flex items-start gap-2.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" aria-hidden="true" />
-              <div className="text-xs space-y-1">
-                <p className="font-semibold text-(--text-primary)">Link enviado com sucesso</p>
-                <p className="text-(--text-secondary)">
+            <StatusBanner
+              title="Link enviado com sucesso"
+              message={
+                <>
                   Verifique o e-mail <strong>{recoveryEmail}</strong> para criar sua nova senha.
-                </p>
-              </div>
-            </div>
+                </>
+              }
+            />
 
             <div className="flex flex-col gap-2 pt-2 border-t border-(--border-subtle)">
               <Button

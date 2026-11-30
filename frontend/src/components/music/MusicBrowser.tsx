@@ -1,6 +1,7 @@
 import { ListPlus, Music, Plus, Trash2 } from 'lucide-react';
 import { type ChangeEvent, useMemo, useRef, useState } from 'react';
 import type { MusicTrackItem } from '../../types/presenter';
+import { createTrackFromFile } from '../../utils/mediaFactories';
 import { Button, IconButton } from '../ui/Button';
 import { Panel, PanelHeader } from '../ui/Panel';
 import { SearchToolbar } from '../ui/SearchToolbar';
@@ -13,10 +14,6 @@ function formatTrackTime(totalSeconds: number): string {
   const minutes = Math.floor(safe / 60);
   const seconds = safe % 60;
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-}
-
-function stripExtension(filename: string): string {
-  return filename.replace(/\.[^/.]+$/, '');
 }
 
 interface MusicBrowserProps {
@@ -97,13 +94,7 @@ export function MusicBrowser({
       return;
     }
 
-    const addedTracks: MusicTrackItem[] = Array.from(files).map((file, index) => ({
-      id: `${Date.now()}-${index}-${file.name}`,
-      title: stripExtension(file.name),
-      artist: 'Arquivo local',
-      durationSeconds: 0,
-      fileUrl: URL.createObjectURL(file),
-    }));
+    const addedTracks = Array.from(files).map(createTrackFromFile);
 
     onTracksChange((prev) => [...addedTracks, ...prev]);
     event.target.value = '';
